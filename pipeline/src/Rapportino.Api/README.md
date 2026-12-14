@@ -38,15 +38,21 @@ $env:ANTHROPIC_API_KEY = "<your key>"
 ```
 Model `claude-opus-5-5` at high effort, structured output against `schema/extraction.schema.json`, prompt = rules + `glossary.md`. Server-side refusal fallback is on (`fallbacks: "default"`). Not yet run against the live API: check the first drafts closely.
 
-### Turn on Whisper (transcribes the audio)
-Any service with the `/v1/audio/transcriptions` shape (hosted Whisper large-v3, or a local Whisper server):
+### Whisper (transcribes the audio)
+On this PC Whisper large-v3 runs locally in Docker with [speaches](https://speaches.ai/installation/#docker) (CPU image; the GTX 1650's 4 GB is too tight for large-v3). The recordings never leave the PC. `appsettings.Development.json` already points at it, so start it before the server:
 ```powershell
-$env:Whisper__Url = "https://<host>/v1/audio/transcriptions"
+docker start speaches
+```
+First time only (then download the model once, about 3 GB, kept in the `hf-hub-cache` volume):
+```powershell
+docker run --detach --publish 8000:8000 --name speaches --volume hf-hub-cache:/home/ubuntu/.cache/huggingface/hub ghcr.io/speaches-ai/speaches:latest-cpu
 ```
 ```powershell
-$env:Whisper__ApiKey = "<key>"
+curl.exe -X POST http://localhost:8000/v1/models/Systran/faster-whisper-large-v3
 ```
-Audio goes to that service, so check its data terms first: the messages contain customers' names and addresses.
+If speaches is not running, new notes show an error after 3 tries; paste the transcript by hand as before.
+
+Any other service with the same `/v1/audio/transcriptions` shape works too (set `Whisper:Url`, `Whisper:ApiKey`, `Whisper:Model`). A hosted one receives the audio, so check its data terms first: the messages contain customers' names and addresses.
 
 ## Endpoints
 | | Path | Who |
