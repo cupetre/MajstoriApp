@@ -1,0 +1,18 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Scriban" Version="7.6.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- WithCulture=false: otherwise MSBuild reads ".mk" as the Macedonian culture and moves the file to a satellite assembly. -->
+    <EmbeddedResource Include="Templates\*.scriban" WithCulture="false" LogicalName="Rapportino.Pipeline.Templates.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

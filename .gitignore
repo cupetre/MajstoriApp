@@ -1,0 +1,25 @@
+# Voice messages contain customers' names and addresses. Never commit audio.
+*.ogg
+*.opus
+*.m4a
+*.mp3
+*.wav
+*.aac
+*.amr
+
+# Engine outputs (transcripts and extractions of real messages)
+eval/runs/
+
+# Build / env
+bin/
+obj/
+.venv/
+__pycache__/
+*.user
+.vs/
+.pytest_cache/
+
+# Secrets: keep keys out of the repo (use environment variables or user-secrets)
+.env
+*.env
+appsettings.*.local.json

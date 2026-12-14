@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rapportino.local/schema/extraction/v1",
+  "title": "Rapportino extraction v1",
+  "description": "What the LLM extracts from one electrician's voice message for one day. A value the electrician did not say is null and its path is listed in missing_fields. Never guess a value to fill a gap.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "electrician", "date", "jobs", "missing_fields"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "electrician": {
+      "type": ["string", "null"],
+      "description": "The electrician who sent the message (the account owner), as he names himself or as known from the chat."
+    },
+    "date": {
+      "type": ["string", "null"],
+      "format": "date",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "description": "Work day, ISO YYYY-MM-DD. 'денеска' resolves to the message date, 'вчера' to the day before."
+    },
+    "jobs": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/job" }
+    },
+    "missing_fields": {
+      "type": "array",
+      "description": "Paths of values that are null or uncertain, most important first, e.g. \"jobs[0].workers[1].hours\". The first one becomes the single follow-up question.",
+      "items": {
+        "type": "string",
+        "pattern": "^(electrician|date|jobs\\[\\d+\\](\\.(customer|location|notes)|\\.workers\\[\\d+\\]\\.(name|hours)|\\.materials\\[\\d+\\]\\.(item|qty|unit))?)$"
+      },
+      "uniqueItems": true
+    }
+  },
+  "$defs": {
+    "job": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["customer", "location", "workers", "materials", "notes"],
+      "properties": {
+        "customer": {
+          "type": ["string", "null"],
+          "description": "Customer as the electrician says it, keeping the surname form (\"Петровски\", \"кај Марија\" -> \"Марија\")."
+        },
+        "location": {
+          "type": ["string", "null"],
+          "description": "Town, neighbourhood or address as said (\"Карпош 2\", \"Аеродром, ул. ...\")."
+        },
+        "workers": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/worker" }
+        },
+        "materials": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/material" }
+        },
+        "notes": {
+          "type": ["string", "null"],
+          "description": "What was done and anything left for next time, in short Macedonian."
+        }
+      }
+    },
+    "worker": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "hours"],
+      "properties": {
+        "name": {
+          "type": ["string", "null"],
+          "description": "Worker's name. The electrician himself uses his own name."
+        },
+        "hours": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 24,
+          "description": "Hours on this job as a decimal: 'час и пол' = 1.5, 'од 8 до 4' = 8."
+        }
+      }
+    },
+    "material": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["item", "qty", "unit"],
+      "properties": {
+        "item": {
+          "type": ["string", "null"],
+          "description": "Material in the trade's words, normalised per glossary.md (\"кабел ППЈ 3x2,5\", \"штекер\")."
+        },
+        "qty": {
+          "type": ["number", "null"],
+          "exclusiveMinimum": 0,
+          "description": "Quantity as a number. Approximate amounts ('дваесетина') are kept but also listed in missing_fields."
+        },
+        "unit": {
+          "type": ["string", "null"],
+          "enum": ["m", "ком", "ролна", "пакет", "кутија", "kg", "l", null],
+          "description": "Normalised unit. m = metres, ком = pieces."
+        }
+      }
+    }
+  }
+}

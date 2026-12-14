@@ -1,0 +1,167 @@
+package mk.rapportino.app.ui
+
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import mk.rapportino.app.AppViewModel
+import mk.rapportino.app.R
+import mk.rapportino.app.ui.screens.CustomerScreen
+import mk.rapportino.app.ui.screens.CustomersScreen
+import mk.rapportino.app.ui.screens.DocumentsScreen
+import mk.rapportino.app.ui.screens.RecordScreen
+import mk.rapportino.app.ui.screens.ReviewScreen
+import mk.rapportino.app.ui.screens.ScheduleScreen
+import mk.rapportino.app.ui.screens.TodayScreen
+import mk.rapportino.app.ui.theme.Palette
+
+object Routes {
+    const val TODAY = "today"
+    const val RECORD = "record"
+    const val REVIEW = "review"
+    const val CUSTOMERS = "customers"
+    const val CUSTOMER = "customer/{id}"
+    const val SCHEDULE = "schedule"
+    const val DOCUMENTS = "documents"
+
+    fun customer(id: String) = "customer/$id"
+}
+
+private enum class Tab(val route: String, val label: Int, val icon: ImageVector) {
+    Today(Routes.TODAY, R.string.tab_today, AppIcons.Home),
+    Customers(Routes.CUSTOMERS, R.string.tab_customers, AppIcons.People),
+    Schedule(Routes.SCHEDULE, R.string.tab_schedule, AppIcons.Calendar),
+    Documents(Routes.DOCUMENTS, R.string.tab_documents, AppIcons.Document),
+}
+
+/** Four tabs, no more (design rule). Recording and the report check are full screens without tabs. */
+@Composable
+fun RapportinoApp(vm: AppViewModel = viewModel()) {
+    val nav = rememberNavController()
+    val entry by nav.currentBackStackEntryAsState()
+    val route = entry?.destination?.route
+    val currentTab = when (route) {
+        Routes.TODAY -> Tab.Today
+        Routes.CUSTOMERS, Routes.CUSTOMER -> Tab.Customers
+        Routes.SCHEDULE -> Tab.Schedule
+        Routes.DOCUMENTS -> Tab.Documents
+        else -> null
+    }
+
+    // Insets are handled here rather than by Scaffold, so the dark recording screen can run edge to edge.
+    val insets = when {
+        route == Routes.RECORD -> Modifier
+        currentTab == null -> Modifier.statusBarsPadding().navigationBarsPadding()
+        else -> Modifier.statusBarsPadding()
+    }
+
+    Scaffold(
+        containerColor = Palette.Paper,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        bottomBar = { if (currentTab != null) TabBar(currentTab) { nav.switchTab(it.route) } },
+    ) { padding ->
+        NavHost(nav, startDestination = Routes.TODAY, modifier = Modifier.fillMaxSize().padding(padding).then(insets)) {
+            composable(Routes.TODAY) {
+                TodayScreen(
+                    vm = vm,
+                    onRecord = { nav.navigate(Routes.RECORD) },
+                    onOpenReport = { nav.navigate(Routes.REVIEW) },
+                    onOpenCustomer = { nav.navigate(Routes.customer(it)) },
+                )
+            }
+            composable(Routes.RECORD) {
+                RecordScreen(
+                    vm = vm,
+                    onDone = { nav.popBackStack(Routes.TODAY, inclusive = false) },
+                    onCancel = { nav.popBackStack() },
+                )
+            }
+            composable(Routes.REVIEW) {
+                ReviewScreen(
+                    vm = vm,
+                    onBack = { nav.popBackStack() },
+                    onFix = { nav.navigate(Routes.RECORD) },
+                    onConfirmed = {
+                        nav.navigate(Routes.customer(it)) { popUpTo(Routes.TODAY) }
+                    },
+                )
+            }
+            composable(Routes.CUSTOMERS) {
+                CustomersScreen(vm = vm, onOpen = { nav.navigate(Routes.customer(it)) })
+            }
+            composable(Routes.CUSTOMER) { backStack ->
+                CustomerScreen(
+                    vm = vm,
+                    customerId = backStack.arguments?.getString("id"),
+                    onBack = { nav.popBackStack() },
+                    onDocuments = { nav.switchTab(Routes.DOCUMENTS) },
+                    onRecord = { nav.navigate(Routes.RECORD) },
+                )
+            }
+            composable(Routes.SCHEDULE) {
+                ScheduleScreen(
+                    vm = vm,
+                    onRecord = { nav.navigate(Routes.RECORD) },
+                    onQuote = { nav.switchTab(Routes.DOCUMENTS) },
+                )
+            }
+            composable(Routes.DOCUMENTS) { DocumentsScreen(vm = vm) }
+        }
+    }
+}
+
+/** Other tabs keep their place; Today always goes back to the home screen with the record button. */
+private fun NavHostController.switchTab(route: String) {
+    if (route == Routes.TODAY) {
+        popBackStack(Routes.TODAY, inclusive = false)
+        return
+    }
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
+@Composable
+private fun TabBar(current: Tab, onSelect: (Tab) -> Unit) {
+    NavigationBar(containerColor = Palette.Card) {
+        Tab.entries.forEach { tab ->
+            NavigationBarItem(
+                selected = tab == current,
+                onClick = { onSelect(tab) },
+                icon = { Icon(tab.icon, contentDescription = null, modifier = Modifier.size(26.dp)) },
+                label = { Text(stringResource(tab.label), style = MaterialTheme.typography.labelSmall) },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = Palette.Accent,
+                    selectedTextColor = Palette.Accent,
+                    indicatorColor = Palette.AccentSoft,
+                    unselectedIconColor = Palette.Muted,
+                    unselectedTextColor = Palette.Muted,
+                ),
+            )
+        }
+    }
+}

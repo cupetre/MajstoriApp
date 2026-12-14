@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  All text the user sees. English for now; Macedonian goes in values-mk/strings.xml
+  (formal Вие, trade words from glossary.md). Never say "AI" or "fully automatic".
+-->
+<resources>
+    <string name="app_name">Rapportino</string>
+
+    <!-- Tabs -->
+    <string name="tab_today">Today</string>
+    <string name="tab_customers">Customers</string>
+    <string name="tab_schedule">Schedule</string>
+    <string name="tab_documents">Documents</string>
+
+    <!-- Common -->
+    <string name="back">Back</string>
+    <string name="unit_hours">%1$s h</string>
+    <string name="unit_m">m</string>
+    <string name="unit_pcs">pcs</string>
+    <string name="unknown">?</string>
+    <string name="coming_soon">Coming in the next version</string>
+
+    <!-- Today -->
+    <string name="greeting">Good evening, %1$s</string>
+    <string name="report_ready">Yesterday\'s report is ready</string>
+    <string name="report_question_waiting">1 question waiting for you</string>
+    <string name="report_confirmed">Report confirmed</string>
+    <string name="report_tap_to_open">Tap to open it</string>
+    <string name="record_cta">Hold and talk</string>
+    <string name="record_cta_hint">Where you worked, who, how many hours, what material</string>
+    <string name="record_cta_a11y">Record today\'s voice note</string>
+    <string name="today_section">TODAY</string>
+    <plurals name="outbox_waiting">
+        <item quantity="one">%d voice note saved on this phone</item>
+        <item quantity="other">%d voice notes saved on this phone</item>
+    </plurals>
+    <string name="outbox_hint">It goes out as soon as sending is set up and you have signal.</string>
+
+    <!-- Record -->
+    <string name="recording">Recording</string>
+    <string name="record_say_these">SAY THESE 4 THINGS</string>
+    <string name="record_item_where">Where / which customer</string>
+    <string name="record_item_who">Who worked, how many hours</string>
+    <string name="record_item_material">Material and how much</string>
+    <string name="record_item_next">What is left for next time</string>
+    <string name="record_any_order">Any order is fine. Talk the way you would to a helper.</string>
+    <string name="record_offline">No signal? The note stays on the phone and goes out later.</string>
+    <string name="record_done">Done, send</string>
+    <string name="record_cancel">Cancel</string>
+    <string name="record_need_mic">To record, the app needs the microphone. Nothing is recorded until you open this screen.</string>
+    <string name="record_allow_mic">Allow microphone</string>
+    <string name="record_failed">Recording didn\'t start. Is another app using the microphone?</string>
+
+    <!-- Review -->
+    <string name="review_title">%1$s\'s report</string>
+    <string name="review_ready_at">%1$s · ready at %2$s</string>
+    <string name="review_one_question">ONE QUESTION</string>
+    <string name="review_answer_voice">Answer by voice</string>
+    <string name="review_next_time">Next time: %1$s</string>
+    <string name="review_total">Total: %1$s for the day</string>
+    <string name="review_fix">Fix</string>
+    <string name="review_correct">Correct</string>
+
+    <!-- Customers -->
+    <string name="customers_title">Customers</string>
+    <string name="customer_since">%1$s · since %2$s</string>
+    <string name="customer_call">Call</string>
+    <string name="customer_map">Map</string>
+    <string name="customer_hours">hours</string>
+    <string name="customer_days">work days</string>
+    <string name="customer_workers">workers</string>
+    <string name="customer_material">MATERIAL SO FAR</string>
+    <string name="customer_days_section">DAYS</string>
+    <string name="customer_ask_voice">Ask by voice: “How much is on %1$s?”</string>
+    <string name="customer_handover">Handover</string>
+    <string name="customer_bill">Bill the customer</string>
+
+    <!-- Schedule -->
+    <string name="schedule_title">Schedule</string>
+    <string name="schedule_add_voice">Add by voice</string>
+    <string name="schedule_add_voice_example">“Tomorrow at 8, Petrovski, the board”</string>
+    <string name="schedule_dont_forget">DON\'T FORGET TO TAKE</string>
+    <string name="schedule_open_map">Open map to %1$s</string>
+    <string name="schedule_notify">Tell customers the evening before</string>
+    <string name="schedule_notify_hint">“Your electrician comes tomorrow at 8” · coming soon</string>
+    <string name="schedule_empty">Nothing planned. Add a job by voice.</string>
+    <string name="schedule_make_quote">Make a quote after the visit</string>
+
+    <!-- Documents -->
+    <string name="documents_title">Documents</string>
+    <string name="doc_quote">Quote</string>
+    <string name="doc_handover">Handover</string>
+    <string name="doc_warranty">Warranty</string>
+    <string name="doc_from_voice">From your voice note: “%1$s”</string>
+    <string name="doc_total">Total</string>
+    <string name="doc_sample_prices">Sample prices. You set your hourly rate once.</string>
+    <string name="doc_filled_from_reports">Filled in from the daily reports.</string>
+    <string name="doc_total_hours">Total hours</string>
+    <string name="doc_material">Material</string>
+    <string name="doc_items">%1$d items</string>
+    <string name="doc_period">Period</string>
+    <string name="doc_months">%1$d months</string>
+    <string name="doc_valid_until">Valid until</string>
+    <string name="doc_reminder">Reminder one month before it ends</string>
+    <string name="doc_sign_quote">SIGNATURE: CUSTOMER ACCEPTS THE QUOTE</string>
+    <string name="doc_sign_handover">SIGNATURE: WORK RECEIVED</string>
+    <string name="doc_sign_warranty">YOUR SIGNATURE</string>
+    <string name="doc_sign_hint">Sign here with a finger</string>
+    <string name="doc_sign_clear">Clear</string>
+    <string name="doc_save">Save</string>
+    <string name="doc_send_pdf">Send PDF to customer</string>
+</resources>

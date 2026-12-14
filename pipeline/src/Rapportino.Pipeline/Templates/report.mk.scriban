@@ -1,0 +1,31 @@
+{{~ # Daily report sent back to the electrician (Viber/WhatsApp text). Macedonian, formal Вие. ~}}
+{{~ # Every value is pre-formatted in ReportRenderer.cs; "?" marks a value that is missing. ~}}
+ДНЕВЕН ИЗВЕШТАЈ
+Мајстор: {{ electrician }}
+Датум: {{ date }}
+{{~ for job in jobs ~}}
+
+{{ job.number }}. {{ job.customer }}{{ if job.location }}, {{ job.location }}{{ end }}
+{{~ if job.notes ~}}
+Работа: {{ job.notes }}
+{{~ end ~}}
+Часови:
+{{~ for w in job.workers ~}}
+  • {{ w.name }}: {{ w.hours }}
+{{~ end ~}}
+{{~ if job.materials.size > 0 ~}}
+Материјал:
+{{~ for m in job.materials ~}}
+  • {{ m.item }}: {{ m.qty }}
+{{~ end ~}}
+{{~ end ~}}
+{{~ end ~}}
+
+Вкупно часови за денот: {{ total_hours }}{{ if total_incomplete }} (не се внесени сите){{ end }}
+
+{{~ if question ~}}
+Само едно прашање за да го завршиме извештајот:
+{{ question }}
+{{~ else ~}}
+Ве молиме проверете дали е сè точно. Ако треба нешто да се поправи, само одговорете на оваа порака.
+{{~ end ~}}

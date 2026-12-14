@@ -1,0 +1,74 @@
+package mk.rapportino.app.data
+
+import java.time.LocalDate
+
+// Mirrors pipeline/schema/extraction.schema.json (v1). Units use the schema's values ("m", "ком", ...).
+
+data class Worker(val name: String, val hours: Double?)
+
+data class Material(val item: String, val qty: Double?, val unit: String?)
+
+data class Job(
+    val customerId: String,
+    val customer: String,
+    val location: String?,
+    val notes: String?,
+    val nextTime: String?,
+    val workers: List<Worker>,
+    val materials: List<Material>,
+)
+
+/** The single follow-up question for a report (rule: at most one at a time). */
+data class FollowUpQuestion(
+    val jobIndex: Int,
+    val materialIndex: Int,
+    val text: String,
+    val options: List<Int>,
+)
+
+data class DailyReport(
+    val date: LocalDate,
+    val readyAt: String,
+    val jobs: List<Job>,
+    val question: FollowUpQuestion?,
+    val confirmed: Boolean = false,
+) {
+    val totalHours: Double get() = jobs.sumOf { job -> job.workers.sumOf { it.hours ?: 0.0 } }
+
+    /** Fills in the asked quantity and clears the question. */
+    fun answer(qty: Int): DailyReport {
+        val q = question ?: return this
+        val newJobs = jobs.mapIndexed { ji, job ->
+            if (ji != q.jobIndex) job
+            else job.copy(materials = job.materials.mapIndexed { mi, m ->
+                if (mi == q.materialIndex) m.copy(qty = qty.toDouble()) else m
+            })
+        }
+        return copy(jobs = newJobs, question = null)
+    }
+}
+
+data class WorkDay(val date: LocalDate, val workers: List<String>, val hours: Double)
+
+data class CustomerFile(
+    val id: String,
+    val name: String,
+    val address: String,
+    val phone: String?,
+    val days: List<WorkDay>,
+    val materials: List<Material>,
+) {
+    val totalHours: Double get() = days.sumOf { it.hours }
+    val workerCount: Int get() = days.flatMap { it.workers }.distinct().size
+    val since: LocalDate? get() = days.minOfOrNull { it.date }
+}
+
+data class ScheduleItem(
+    val date: LocalDate,
+    val time: String,
+    val title: String,
+    val subtitle: String,
+    val customerId: String? = null,
+    val address: String? = null,
+    val suggestQuote: Boolean = false,
+)
