@@ -1,9 +1,11 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Rapportino.Api/Rapportino.Api.csproj" />
     <Project Path="src/Rapportino.Cli/Rapportino.Cli.csproj" />
     <Project Path="src/Rapportino.Pipeline/Rapportino.Pipeline.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Rapportino.Api.Tests/Rapportino.Api.Tests.csproj" />
     <Project Path="tests/Rapportino.Pipeline.Tests/Rapportino.Pipeline.Tests.csproj" />
   </Folder>
 </Solution>

@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +57,7 @@ fun TodayScreen(
 ) {
     val report by vm.report.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { vm.refresh() }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp),
@@ -70,12 +72,14 @@ fun TodayScreen(
             Text(stringResource(R.string.greeting, SampleData.ELECTRICIAN), style = MaterialTheme.typography.headlineMedium)
         }
 
-        ReportCard(
-            title = stringResource(if (report.confirmed) R.string.report_confirmed else R.string.report_ready),
-            subtitle = if (report.question != null) stringResource(R.string.report_question_waiting) else stringResource(R.string.report_tap_to_open),
-            warn = report.question != null,
-            onClick = onOpenReport,
-        )
+        report?.let { r ->
+            ReportCard(
+                title = stringResource(if (r.confirmed) R.string.report_confirmed else R.string.report_ready),
+                subtitle = if (r.question != null) stringResource(R.string.report_question_waiting) else stringResource(R.string.report_tap_to_open),
+                warn = r.question != null,
+                onClick = onOpenReport,
+            )
+        }
 
         if (pending.isNotEmpty()) {
             Column(
@@ -93,9 +97,10 @@ fun TodayScreen(
 
         RecordButton(onRecord)
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val jobs = report?.jobs.orEmpty()
+        if (jobs.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionLabel(stringResource(R.string.today_section))
-            report.jobs.forEach { job ->
+            jobs.forEach { job ->
                 JobRow(
                     time = null,
                     title = job.customer,

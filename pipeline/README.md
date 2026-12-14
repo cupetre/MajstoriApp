@@ -4,11 +4,11 @@ Voice message → transcript → extraction JSON → Macedonian report → **a p
 
 | Step | Status | Where |
 |---|---|---|
-| 1. Transcribe (Whisper large-v3, compare TurboScribe) | not written | — |
-| 2. Extract (LLM + `glossary.md` + 5–10 examples) | not written | output must match `schema/extraction.schema.json` |
+| 1. Transcribe (Whisper large-v3, compare TurboScribe) | optional in the API, or paste by hand | `src/Rapportino.Api/Processing/Transcriber.cs` |
+| 2. Extract (LLM + `glossary.md` + 5–10 examples) | Claude in the API (no examples yet), or by hand | `src/Rapportino.Api/Processing/Extractor.cs` |
 | 3. Render report (text) | done | `src/Rapportino.Pipeline/ReportRenderer.cs` + `Templates/report.mk.scriban` |
 | 3b. Render report (PDF) | not written | — |
-| 4. Human review before sending | manual | — |
+| 4. Human review before sending | review page | `src/Rapportino.Api` — see its README |
 
 The library (`Rapportino.Pipeline`) holds the code that moves to Azure in Stage B. The CLI is only the local driver.
 
@@ -19,7 +19,9 @@ schema/example.extraction.json   made-up example, also used by tests
 src/Rapportino.Pipeline/         models, report renderer, follow-up question
   Templates/report.mk.scriban    report wording and layout (edit this to change the text)
 src/Rapportino.Cli/              `rapportino render <extraction.json>`
+src/Rapportino.Api/              server: phone uploads, processing, review page (README inside)
 tests/Rapportino.Pipeline.Tests/
+tests/Rapportino.Api.Tests/      needs the dev Postgres container (see src/Rapportino.Api/README.md)
 ```
 
 ## Run

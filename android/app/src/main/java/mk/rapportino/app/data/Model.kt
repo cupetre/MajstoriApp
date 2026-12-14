@@ -18,12 +18,16 @@ data class Job(
     val materials: List<Material>,
 )
 
-/** The single follow-up question for a report (rule: at most one at a time). */
+/**
+ * The single follow-up question for a report (rule: at most one at a time).
+ * [path] is the schema path the server asks about; indexes are -1 when it is not about a material.
+ */
 data class FollowUpQuestion(
     val jobIndex: Int,
     val materialIndex: Int,
     val text: String,
     val options: List<Int>,
+    val path: String = "",
 )
 
 data class DailyReport(
@@ -32,6 +36,8 @@ data class DailyReport(
     val jobs: List<Job>,
     val question: FollowUpQuestion?,
     val confirmed: Boolean = false,
+    /** The server's report id; null for sample data. */
+    val id: String? = null,
 ) {
     val totalHours: Double get() = jobs.sumOf { job -> job.workers.sumOf { it.hours ?: 0.0 } }
 

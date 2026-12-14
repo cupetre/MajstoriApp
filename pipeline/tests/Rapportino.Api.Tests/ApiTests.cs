@@ -1,0 +1,254 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Rapportino.Api.Data;
+using Rapportino.Api.Processing;
+using Rapportino.Pipeline;
+
+namespace Rapportino.Api.Tests;
+
+public sealed class FakeTranscriber : ITranscriber
+{
+    public bool Enabled { get; set; } = true;
+    public Task<string> Transcribe(string audioPath, CancellationToken ct) =>
+        Task.FromResult("Денеска бев кај Петровски во Карпош ... и кај Марија, ставив прекинувачи.");
+}
+
+public sealed class FakeExtractor : IExtractor
+{
+    public bool Enabled { get; set; } = true;
+    public Exception? Throw { get; set; }
+
+    public Task<Extraction> Extract(string transcript, string electrician, DateOnly messageDate, CancellationToken ct) =>
+        Throw is not null ? Task.FromException<Extraction>(Throw) : Task.FromResult(ApiFactory.Example());
+}
+
+/// <summary>Runs the API against a throwaway "rapportino_test" database in the dev Postgres container.</summary>
+public sealed class ApiFactory : WebApplicationFactory<Program>
+{
+    public static readonly string Db = Environment.GetEnvironmentVariable("RAPPORTINO_TEST_DB")
+        ?? "Host=localhost;Port=55432;Database=rapportino_test;Username=rapportino;Password=rapportino-dev";
+
+    public const string AdminKey = "test-admin-key";
+    public string AudioDir { get; } = Path.Combine(Path.GetTempPath(), "rapportino-test-audio-" + Guid.NewGuid().ToString("N"));
+    public FakeTranscriber Transcriber { get; } = new();
+    public FakeExtractor Extractor { get; } = new();
+
+    public static Extraction Example() => ExtractionJson.Parse(File.ReadAllText(
+        Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "schema", "example.extraction.json")));
+
+    public ApiFactory()
+    {
+        // Fresh tables for every test run.
+        using var db = new AppDb(new DbContextOptionsBuilder<AppDb>().UseNpgsql(Db).Options);
+        db.Database.EnsureDeleted();
+    }
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Testing");
+        builder.UseSetting("ConnectionStrings:Db", Db);
+        builder.UseSetting("Admin:Key", AdminKey);
+        builder.UseSetting("Processing:Enabled", "false");
+        builder.UseSetting("Storage:AudioDir", AudioDir);
+        builder.ConfigureTestServices(s =>
+        {
+            s.AddSingleton<ITranscriber>(Transcriber);
+            s.AddSingleton<IExtractor>(Extractor);
+        });
+    }
+
+    public HttpClient Admin()
+    {
+        var c = CreateClient();
+        c.DefaultRequestHeaders.Add("X-Admin-Key", AdminKey);
+        return c;
+    }
+
+    public async Task<HttpClient> Phone(string name = "Горан")
+    {
+        var res = await Admin().PostAsJsonAsync("/admin/electricians", new { name });
+        res.EnsureSuccessStatusCode();
+        var token = (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString();
+        var c = CreateClient();
+        c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return c;
+    }
+
+    public async Task RunPending()
+    {
+        await using var scope = Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<NoteProcessor>().RunPending(CancellationToken.None);
+    }
+
+    public async Task<VoiceNote> Note(Guid id)
+    {
+        await using var scope = Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDb>().VoiceNotes.AsNoTracking().SingleAsync(n => n.Id == id);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (Directory.Exists(AudioDir)) Directory.Delete(AudioDir, recursive: true);
+    }
+}
+
+public class ApiTests : IClassFixture<ApiFactory>
+{
+    private readonly ApiFactory _f;
+
+    public ApiTests(ApiFactory f)
+    {
+        _f = f;
+        _f.Transcriber.Enabled = true;
+        _f.Extractor.Enabled = true;
+        _f.Extractor.Throw = null;
+    }
+
+    private static MultipartFormDataContent Audio(string fileName)
+    {
+        var form = new MultipartFormDataContent();
+        form.Add(new ByteArrayContent([0, 0, 0, 24, 102, 116, 121, 112]), "audio", fileName);
+        return form;
+    }
+
+    private static async Task<Guid> Upload(HttpClient phone, string fileName)
+    {
+        var res = await phone.PostAsync("/api/notes", Audio(fileName));
+        Assert.True(res.IsSuccessStatusCode, await res.Content.ReadAsStringAsync());
+        return (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+    }
+
+    [Fact]
+    public async Task Phone_calls_need_a_valid_token()
+    {
+        var anon = _f.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anon.PostAsync("/api/notes", Audio("note-1.m4a"))).StatusCode);
+
+        anon.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "made-up");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anon.GetAsync("/api/reports/latest")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Review_calls_need_the_admin_key()
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _f.CreateClient().GetAsync("/admin/notes")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Voice_note_goes_from_phone_to_checked_report_and_back()
+    {
+        var phone = await _f.Phone();
+        var id = await Upload(phone, "note-100.m4a");
+        var stored = await _f.Note(id);
+        Assert.True(File.Exists(stored.AudioPath));
+
+        await _f.RunPending();
+
+        var note = await _f.Note(id);
+        Assert.Equal(NoteStatus.ReadyForReview, note.Status);
+        Assert.Null(note.AudioPath);
+        Assert.False(File.Exists(stored.AudioPath), "Audio must be deleted after transcription.");
+
+        // Nothing reaches the phone until a person approves it.
+        Assert.Equal(HttpStatusCode.NoContent, (await phone.GetAsync("/api/reports/latest")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await _f.Admin().PostAsync($"/admin/notes/{id}/approve", null)).StatusCode);
+
+        var report = await phone.GetFromJsonAsync<JsonElement>("/api/reports/latest");
+        Assert.Equal(id, report.GetProperty("id").GetGuid());
+        Assert.Equal("Петровски", report.GetProperty("jobs")[0].GetProperty("customer").GetString());
+        var question = report.GetProperty("question");
+        Assert.Equal("jobs[1].materials[1].qty", question.GetProperty("path").GetString());
+        Assert.Contains("Марија", question.GetProperty("text").GetString());
+        Assert.Equal(4, question.GetProperty("options").GetArrayLength());
+
+        var answered = await (await phone.PostAsJsonAsync($"/api/reports/{id}/answer", new { value = "2" })).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(JsonValueKind.Null, answered.GetProperty("question").ValueKind);
+        Assert.Equal(2, answered.GetProperty("jobs")[1].GetProperty("materials")[1].GetProperty("qty").GetDecimal());
+
+        var confirmed = await (await phone.PostAsync($"/api/reports/{id}/confirm", null)).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(confirmed.GetProperty("confirmed").GetBoolean());
+        Assert.Equal(NoteStatus.Confirmed, (await _f.Note(id)).Status);
+    }
+
+    [Fact]
+    public async Task Upload_retry_with_the_same_file_does_not_make_a_second_note()
+    {
+        var phone = await _f.Phone();
+        Assert.Equal(await Upload(phone, "note-200.m4a"), await Upload(phone, "note-200.m4a"));
+    }
+
+    [Fact]
+    public async Task An_electrician_cannot_touch_someone_elses_report()
+    {
+        var goran = await _f.Phone("Горан");
+        var other = await _f.Phone("Драган");
+        var id = await Upload(goran, "note-300.m4a");
+        await _f.RunPending();
+        await _f.Admin().PostAsync($"/admin/notes/{id}/approve", null);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await other.GetAsync("/api/reports/latest")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsync($"/api/reports/{id}/confirm", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Without_whisper_and_claude_a_person_does_both_steps()
+    {
+        _f.Transcriber.Enabled = false;
+        _f.Extractor.Enabled = false;
+        var admin = _f.Admin();
+        var id = await Upload(await _f.Phone(), "note-400.m4a");
+
+        await _f.RunPending();
+        Assert.Equal(NoteStatus.Received, (await _f.Note(id)).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsync($"/admin/notes/{id}/approve", null)).StatusCode);
+
+        // Listening needs the audio; saving the transcript removes it.
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync($"/admin/notes/{id}/audio")).StatusCode);
+        await admin.PutAsJsonAsync($"/admin/notes/{id}/transcript", new { text = "Денеска кај Петровски..." });
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/admin/notes/{id}/audio")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsync($"/admin/notes/{id}/extract", null)).StatusCode);
+
+        var bad = await admin.PutAsJsonAsync($"/admin/notes/{id}/extraction", new { text = "{\"schema_version\": 1}" });
+        Assert.Equal(HttpStatusCode.Conflict, bad.StatusCode);
+
+        var json = JsonSerializer.Serialize(ApiFactory.Example(), ExtractionJson.Options);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PutAsJsonAsync($"/admin/notes/{id}/extraction", new { text = json })).StatusCode);
+
+        var detail = await admin.GetFromJsonAsync<JsonElement>($"/admin/notes/{id}");
+        Assert.Equal("ReadyForReview", detail.GetProperty("status").GetString());
+        Assert.Contains("Петровски", detail.GetProperty("reportText").GetString());
+    }
+
+    [Fact]
+    public async Task A_failing_step_is_recorded_and_stops_after_three_tries()
+    {
+        _f.Extractor.Throw = new InvalidOperationException("Claude is down");
+        var id = await Upload(await _f.Phone(), "note-500.m4a");
+
+        for (var i = 0; i < 5; i++) await _f.RunPending();
+
+        var note = await _f.Note(id);
+        Assert.Equal(NoteStatus.Transcribed, note.Status);
+        Assert.Equal(VoiceNote.MaxAttempts, note.Attempts);
+        Assert.Equal("Claude is down", note.Error);
+    }
+
+    [Fact]
+    public void Output_schema_drops_validation_only_keywords()
+    {
+        var text = JsonSerializer.Serialize(ClaudeExtractor.OutputSchema(File.ReadAllText(
+            Path.Combine(AppContext.BaseDirectory, "extraction.schema.json"))));
+        foreach (var keyword in new[] { "\"pattern\"", "\"format\"", "\"minimum\"", "\"$schema\"", "\"const\"" })
+            Assert.DoesNotContain(keyword, text);
+        Assert.Contains("\"missing_fields\"", text);
+        Assert.Contains("\"$defs\"", text);
+    }
+}

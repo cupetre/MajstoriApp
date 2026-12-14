@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rapportino – review</title>
+<style>
+  :root { --ink:#16181a; --paper:#f4f1ea; --card:#fff; --muted:#6b6f75; --line:#e2ddd2; --accent:#c2410c; --warn:#fef3c7; --ok:#dcfce7; --err:#fee2e2; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, sans-serif; color:var(--ink); background:var(--paper); }
+  header { display:flex; align-items:center; gap:12px; padding:12px 20px; border-bottom:1px solid var(--line); background:var(--card); }
+  header h1 { font-size:17px; margin:0; }
+  header .hint { color:var(--muted); font-size:13px; }
+  main { display:grid; grid-template-columns: 320px 1fr; min-height: calc(100vh - 53px); }
+  #list { border-right:1px solid var(--line); overflow:auto; }
+  #list button { display:block; width:100%; text-align:left; padding:10px 16px; border:0; border-bottom:1px solid var(--line); background:none; cursor:pointer; font:inherit; }
+  #list button.sel { background:var(--card); box-shadow: inset 3px 0 var(--accent); }
+  #list .who { font-weight:600; }
+  #list .when { color:var(--muted); font-size:13px; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:99px; font-size:12px; background:var(--line); margin-left:6px; }
+  .pill.ReadyForReview { background:var(--warn); } .pill.Approved, .pill.Confirmed { background:var(--ok); } .pill.err { background:var(--err); }
+  #detail { padding:20px 28px; overflow:auto; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin-bottom:16px; }
+  section h2 { font-size:13px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin:0 0 10px; }
+  textarea { width:100%; font:14px/1.45 ui-monospace, Consolas, monospace; border:1px solid var(--line); border-radius:8px; padding:10px; }
+  #transcript { font-family: system-ui, sans-serif; min-height:120px; }
+  #json { min-height:320px; }
+  pre { white-space:pre-wrap; margin:0; font:14px/1.5 system-ui, sans-serif; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+  button.act { padding:8px 14px; border-radius:8px; border:1px solid var(--ink); background:var(--card); font:inherit; cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  button:disabled { opacity:.4; cursor:default; }
+  .note { color:var(--muted); font-size:13px; }
+  .error { background:var(--err); padding:8px 12px; border-radius:8px; margin-bottom:12px; }
+  .grid2 { display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
+  @media (max-width: 1100px) { .grid2 { grid-template-columns: 1fr; } }
+  #login { max-width:360px; margin:80px auto; }
+  input { font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; width:100%; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Rapportino · review</h1>
+  <span class="hint">Every report is checked by a person before it goes to the phone.</span>
+</header>
+
+<div id="login" hidden>
+  <section>
+    <h2>Admin key</h2>
+    <input id="key" type="password" autocomplete="off" placeholder="Admin:Key from the server settings">
+    <div class="row"><button class="act primary" id="save-key">Open</button></div>
+  </section>
+</div>
+
+<main id="app" hidden>
+  <nav id="list"></nav>
+  <div id="detail"><p class="note">Pick a voice note on the left.</p></div>
+</main>
+
+<template id="detail-tpl">
+  <div class="error" data-f="error" hidden></div>
+  <section>
+    <h2>1 · Listen and transcribe</h2>
+    <div data-f="audio-row"></div>
+    <textarea id="transcript" placeholder="Paste or type the transcript (for example from TurboScribe). Saving it deletes the audio."></textarea>
+    <div class="row">
+      <button class="act" data-a="save-transcript">Save transcript (deletes audio)</button>
+      <span class="note" data-f="transcriber"></span>
+    </div>
+  </section>
+  <div class="grid2">
+    <section>
+      <h2>2 · Check the data</h2>
+      <textarea id="json" spellcheck="false" placeholder="Extraction JSON (schema v1)"></textarea>
+      <div class="row">
+        <button class="act" data-a="extract">Draft with Claude</button>
+        <button class="act" data-a="save-json">Save JSON</button>
+        <button class="act" data-a="template">Start from empty</button>
+      </div>
+      <p class="note" data-f="extractor"></p>
+    </section>
+    <section>
+      <h2>3 · Report as the electrician sees it</h2>
+      <pre data-f="report"></pre>
+      <div class="row">
+        <button class="act primary" data-a="approve">Send to phone</button>
+        <button class="act" data-a="retry" hidden>Retry automatic steps</button>
+      </div>
+      <p class="note">The first item in missing_fields becomes the one question on the phone.</p>
+    </section>
+  </div>
+</template>
+
+<script>
+const KEY = "rapportino-admin-key";
+let selected = null;
+let audioUrl = null;
+
+const api = async (method, path, body) => {
+  const res = await fetch(path, {
+    method,
+    headers: { "X-Admin-Key": sessionStorage.getItem(KEY) || "", ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (res.status === 401) { sessionStorage.removeItem(KEY); start(); throw new Error("The admin key was not accepted."); }
+  if (!res.ok) {
+    let msg = res.statusText;
+    try { const p = await res.json(); msg = p.detail || p.title || JSON.stringify(p); } catch { msg = await res.text().catch(() => msg); }
+    throw new Error(msg);
+  }
+  return res.status === 204 ? null : res.headers.get("content-type")?.includes("json") ? res.json() : res.blob();
+};
+
+const fmt = iso => new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+
+async function loadList() {
+  const notes = await api("GET", "/admin/notes");
+  const nav = document.getElementById("list");
+  nav.replaceChildren(...notes.map(n => {
+    const b = document.createElement("button");
+    b.className = n.id === selected ? "sel" : "";
+    b.innerHTML = `<div class="who"></div><div class="when"></div>`;
+    b.querySelector(".who").textContent = n.electrician;
+    b.querySelector(".when").textContent = fmt(n.receivedAt);
+    const pill = document.createElement("span");
+    pill.className = "pill " + (n.error ? "err" : n.status);
+    pill.textContent = n.error ? "error" : n.status.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+    b.querySelector(".when").append(pill);
+    b.onclick = () => openNote(n.id);
+    return b;
+  }));
+  if (!notes.length) nav.innerHTML = `<p class="note" style="padding:16px">No voice notes yet.</p>`;
+}
+
+async function openNote(id) {
+  selected = id;
+  const n = await api("GET", `/admin/notes/${id}`);
+  const view = document.getElementById("detail-tpl").content.cloneNode(true);
+  const f = name => view.querySelector(`[data-f="${name}"]`);
+  const a = name => view.querySelector(`[data-a="${name}"]`);
+  const locked = n.status === "Approved" || n.status === "Confirmed";
+
+  if (n.error) { f("error").hidden = false; f("error").textContent = "Automatic step failed: " + n.error; a("retry").hidden = false; }
+  view.getElementById("transcript").value = n.transcript || "";
+  view.getElementById("json").value = n.extractionJson || "";
+  f("report").textContent = n.reportText || "No data yet.";
+  f("transcriber").textContent = n.transcriberEnabled ? "Whisper is on: new notes are transcribed automatically." : "Whisper is not set up: transcribe by hand.";
+  f("extractor").textContent = n.extractorEnabled ? "Claude is on: transcripts are drafted automatically." : "Claude is not set up (no ANTHROPIC_API_KEY): fill in the JSON by hand.";
+  a("extract").disabled = !n.extractorEnabled || !n.transcript || locked;
+  a("approve").disabled = n.status !== "ReadyForReview";
+  for (const b of ["save-transcript", "save-json", "template"]) a(b).disabled = locked;
+  if (locked) a("approve").textContent = n.status === "Confirmed" ? "Confirmed by the electrician" : "Sent to phone";
+
+  if (audioUrl) { URL.revokeObjectURL(audioUrl); audioUrl = null; }
+  if (n.hasAudio) {
+    audioUrl = URL.createObjectURL(await api("GET", `/admin/notes/${id}/audio`));
+    const audio = document.createElement("audio");
+    audio.controls = true; audio.src = audioUrl; audio.style.width = "100%"; audio.style.marginBottom = "10px";
+    f("audio-row").append(audio);
+  } else {
+    f("audio-row").innerHTML = `<p class="note">Audio deleted (after transcription).</p>`;
+  }
+
+  const run = async (fn, confirmText) => {
+    if (confirmText && !confirm(confirmText)) return;
+    try { await fn(); await openNote(id); await loadList(); } catch (e) { alert(e.message); }
+  };
+  a("save-transcript").onclick = () => run(
+    () => api("PUT", `/admin/notes/${id}/transcript`, { text: document.getElementById("transcript").value }),
+    n.hasAudio ? "Saving the transcript deletes the audio for good. Continue?" : null);
+  a("extract").onclick = () => run(() => api("POST", `/admin/notes/${id}/extract`));
+  a("save-json").onclick = () => run(() => api("PUT", `/admin/notes/${id}/extraction`, { text: document.getElementById("json").value }));
+  a("approve").onclick = () => run(() => api("POST", `/admin/notes/${id}/approve`), "Send this report to the electrician's phone?");
+  a("retry").onclick = () => run(() => api("POST", `/admin/notes/${id}/retry`));
+  a("template").onclick = () => {
+    document.getElementById("json").value = JSON.stringify({
+      schema_version: 1, electrician: n.electrician, date: n.receivedAt.slice(0, 10),
+      jobs: [{ customer: null, location: null, workers: [{ name: n.electrician, hours: null }], materials: [], notes: null }],
+      missing_fields: ["jobs[0].customer", "jobs[0].workers[0].hours"],
+    }, null, 2);
+  };
+
+  document.getElementById("detail").replaceChildren(view);
+  loadList();
+}
+
+function start() {
+  const has = !!sessionStorage.getItem(KEY);
+  document.getElementById("login").hidden = has;
+  document.getElementById("app").hidden = !has;
+  if (has) loadList().catch(e => alert(e.message));
+}
+document.getElementById("save-key").onclick = () => {
+  sessionStorage.setItem(KEY, document.getElementById("key").value.trim());
+  start();
+};
+setInterval(() => { if (sessionStorage.getItem(KEY)) loadList().catch(() => {}); }, 15000);
+start();
+</script>
+</body>
+</html>

@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -53,7 +54,11 @@ import java.util.Locale
 /** The morning read-back: what we understood, at most one question, then Correct / Fix. */
 @Composable
 fun ReviewScreen(vm: AppViewModel, onBack: () -> Unit, onFix: () -> Unit, onConfirmed: (customerId: String) -> Unit) {
-    val report by vm.report.collectAsStateWithLifecycle()
+    val current by vm.report.collectAsStateWithLifecycle()
+    val report = current ?: run {
+        LaunchedEffect(Unit) { onBack() }
+        return
+    }
     val day = report.date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
         .replaceFirstChar { it.titlecase(Locale.getDefault()) }
 
@@ -76,7 +81,7 @@ fun ReviewScreen(vm: AppViewModel, onBack: () -> Unit, onFix: () -> Unit, onConf
         ) {
             report.question?.let { QuestionCard(it, vm::answer) }
             report.jobs.forEachIndexed { i, job ->
-                val asked = report.question?.takeIf { it.jobIndex == i }?.materialIndex
+                val asked = report.question?.takeIf { it.jobIndex == i && it.materialIndex >= 0 }?.materialIndex
                 JobCard(number = i + 1, job = job, askedMaterial = asked)
             }
             Text(

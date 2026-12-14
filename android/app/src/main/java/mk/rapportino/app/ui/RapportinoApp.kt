@@ -88,7 +88,7 @@ fun RapportinoApp(vm: AppViewModel = viewModel()) {
                     vm = vm,
                     onRecord = { nav.navigate(Routes.RECORD) },
                     onOpenReport = { nav.navigate(Routes.REVIEW) },
-                    onOpenCustomer = { nav.navigate(Routes.customer(it)) },
+                    onOpenCustomer = { if (vm.customer(it) != null) nav.navigate(Routes.customer(it)) },
                 )
             }
             composable(Routes.RECORD) {
@@ -103,8 +103,10 @@ fun RapportinoApp(vm: AppViewModel = viewModel()) {
                     vm = vm,
                     onBack = { nav.popBackStack() },
                     onFix = { nav.navigate(Routes.RECORD) },
-                    onConfirmed = {
-                        nav.navigate(Routes.customer(it)) { popUpTo(Routes.TODAY) }
+                    onConfirmed = { id ->
+                        // Customer files are still sample data, so a real customer may not have one yet.
+                        if (vm.customer(id) != null) nav.navigate(Routes.customer(id)) { popUpTo(Routes.TODAY) }
+                        else nav.popBackStack(Routes.TODAY, inclusive = false)
                     },
                 )
             }
