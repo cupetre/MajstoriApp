@@ -20,6 +20,47 @@
     <string name="unknown">?</string>
     <string name="coming_soon">Coming in the next version</string>
 
+    <string name="close">Close</string>
+    <string name="please_wait">One moment\u2026</string>
+
+    <!-- Log in and registration -->
+    <string name="log_in_title">Log in</string>
+    <string name="log_in">Log in</string>
+    <string name="log_out">Log out</string>
+    <string name="create_account">Create account</string>
+    <string name="no_account_yet">New here?</string>
+    <string name="have_account">I already have an account</string>
+    <string name="forgot_password">Forgot your password? Message us and we\'ll give you a new one.</string>
+    <string name="field_login">Phone number or email</string>
+    <string name="field_name">First and last name</string>
+    <string name="field_phone">Phone number</string>
+    <string name="field_phone_hint">For example 070 123 456</string>
+    <string name="field_email_optional">Email (not required)</string>
+    <string name="field_password">Password</string>
+    <string name="field_password_hint">At least %1$d characters</string>
+    <string name="field_occupation">What do you do?</string>
+    <string name="password_show">Show</string>
+    <string name="password_hide">Hide</string>
+    <string name="occupation_electrician">Electrician</string>
+    <string name="occupation_plumber">Plumber</string>
+    <string name="occupation_heating_cooling">Heating and cooling</string>
+    <string name="occupation_painter">Painter</string>
+    <string name="occupation_tiler">Tiler</string>
+    <string name="occupation_carpenter">Carpenter</string>
+    <string name="occupation_builder">Builder</string>
+    <string name="occupation_other">Something else</string>
+    <string name="error_wrong_login">The number, email or password is not right.</string>
+    <string name="error_too_many_attempts">Too many tries. Wait 10 minutes and try again.</string>
+    <string name="error_name">Enter your first and last name.</string>
+    <string name="error_phone">This doesn\'t look like a phone number.</string>
+    <string name="error_phone_taken">This number already has an account. Log in instead.</string>
+    <string name="error_email">This doesn\'t look like an email address.</string>
+    <string name="error_email_taken">This email already has an account. Log in instead.</string>
+    <string name="error_password">The password needs at least %1$d characters.</string>
+    <string name="error_offline">No connection. Check your signal and try again.</string>
+    <string name="error_unknown">Something went wrong. Try again.</string>
+    <string name="account_title">Your account</string>
+
     <!-- Today -->
     <string name="greeting_morning">Good morning, %1$s</string>
     <string name="greeting_day">Good afternoon, %1$s</string>
@@ -36,7 +77,7 @@
         <item quantity="one">%d voice note saved on this phone</item>
         <item quantity="other">%d voice notes saved on this phone</item>
     </plurals>
-    <string name="outbox_hint">It goes out as soon as sending is set up and you have signal.</string>
+    <string name="outbox_hint">It goes out as soon as you have signal.</string>
 
     <!-- Record -->
     <string name="recording">Recording</string>

@@ -7,7 +7,30 @@ public sealed class Electrician
     public Guid Id { get; set; } = Guid.NewGuid();
     public required string Name { get; set; }
 
-    /// <summary>SHA-256 of the phone's token. The token itself is shown once and never stored.</summary>
+    /// <summary>Always +&lt;country&gt;&lt;number&gt;, see <see cref="Accounts.NormalizePhone"/>.</summary>
+    public required string Phone { get; set; }
+
+    /// <summary>Optional, lower case.</summary>
+    public string? Email { get; set; }
+
+    /// <summary>One of <see cref="Accounts.Occupations"/>.</summary>
+    public required string Occupation { get; set; }
+
+    public string PasswordHash { get; set; } = "";
+    public int FailedLogins { get; set; }
+    public DateTimeOffset? LockedUntil { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>One logged-in phone. It stays logged in until log out or a password reset.</summary>
+public sealed class Session
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid ElectricianId { get; set; }
+    public Electrician? Electrician { get; set; }
+
+    /// <summary>SHA-256 of the phone's token. The token itself is sent once and never stored.</summary>
     public required string TokenHash { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -58,6 +81,7 @@ public sealed class VoiceNote
 public sealed class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
 {
     public DbSet<Electrician> Electricians => Set<Electrician>();
+    public DbSet<Session> Sessions => Set<Session>();
     public DbSet<VoiceNote> VoiceNotes => Set<VoiceNote>();
 
     protected override void OnModelCreating(ModelBuilder b)
@@ -65,6 +89,13 @@ public sealed class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
         b.Entity<Electrician>(e =>
         {
             e.ToTable("electricians");
+            e.HasIndex(x => x.Phone).IsUnique();
+            e.HasIndex(x => x.Email).IsUnique();
+        });
+
+        b.Entity<Session>(e =>
+        {
+            e.ToTable("sessions");
             e.HasIndex(x => x.TokenHash).IsUnique();
         });
 
@@ -75,6 +106,8 @@ public sealed class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
             e.Property(x => x.ExtractionJson).HasColumnType("jsonb");
             e.HasIndex(x => new { x.ElectricianId, x.ClientRef }).IsUnique();
             e.HasIndex(x => x.Status);
+            // Postgres' own row version: a save is refused if the row changed since it was read.
+            e.Property<uint>("xmin").IsRowVersion();
         });
     }
 }

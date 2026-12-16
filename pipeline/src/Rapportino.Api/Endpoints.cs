@@ -37,7 +37,6 @@ public sealed record NoteDetail(
     bool TranscriberEnabled, bool ExtractorEnabled);
 
 public sealed record TextRequest(string Text);
-public sealed record NewElectrician(string Name);
 
 public static class Endpoints
 {
@@ -160,10 +159,9 @@ public static class Endpoints
             OnNote(db, id, ct, async n =>
             {
                 if (n.Status != NoteStatus.ReadyForReview) throw new InvalidOperationException("Only a checked draft can be sent.");
-                AudioStore.Delete(n);
                 n.Status = NoteStatus.Approved;
                 n.ApprovedAt = DateTimeOffset.UtcNow;
-                await db.SaveChangesAsync(ct);
+                await AudioStore.SaveAndDelete(db, n, ct);
             }));
 
         admin.MapPost("/notes/{id:guid}/retry", (Guid id, AppDb db, CancellationToken ct) =>
@@ -179,21 +177,18 @@ public static class Endpoints
             OnNote(db, id, ct, async n =>
             {
                 if (n.Status >= NoteStatus.Approved) throw new InvalidOperationException("This report was already sent to the phone.");
-                AudioStore.Delete(n);
                 db.VoiceNotes.Remove(n);
-                await db.SaveChangesAsync(ct);
+                await AudioStore.SaveAndDelete(db, n, ct);
             }));
 
-        // Returns the phone token once. Only its hash is stored.
-        admin.MapPost("/electricians", async (NewElectrician body, AppDb db, CancellationToken ct) =>
-        {
-            if (string.IsNullOrWhiteSpace(body.Name)) return Results.BadRequest("Name is required.");
-            var token = Auth.NewToken();
-            var e = new Electrician { Name = body.Name.Trim(), TokenHash = Auth.Hash(token) };
-            db.Electricians.Add(e);
-            await db.SaveChangesAsync(ct);
-            return Results.Ok(new { e.Id, e.Name, Token = token });
-        });
+        admin.MapGet("/electricians", async (AppDb db, CancellationToken ct) =>
+            await db.Electricians.AsNoTracking().OrderByDescending(e => e.CreatedAt)
+                .Select(e => new { e.Id, e.Name, e.Phone, e.Email, e.Occupation, e.CreatedAt, Notes = db.VoiceNotes.Count(n => n.ElectricianId == e.Id) })
+                .ToListAsync(ct));
+
+        // Forgotten password: a person checks who is asking, then passes on the new password. It is shown once.
+        admin.MapPost("/electricians/{id:guid}/reset-password", async (Guid id, AppDb db, Accounts accounts, CancellationToken ct) =>
+            await accounts.ResetPassword(id, db, ct) is { } password ? Results.Ok(new { password }) : Results.NotFound());
     }
 
     private static async Task<IResult> OnNote(AppDb db, Guid id, CancellationToken ct, Func<VoiceNote, Task> action)
@@ -204,6 +199,10 @@ public static class Endpoints
         {
             await action(note);
             return Results.NoContent();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Results.Problem("This note was just changed by another step. Open it again and retry.", statusCode: 409);
         }
         catch (Exception ex) when (ex is InvalidOperationException or JsonException or ArgumentException)
         {

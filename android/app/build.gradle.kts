@@ -18,7 +18,6 @@ android {
 
         // Empty URL = sample-data mode (no server).
         buildConfigField("String", "API_URL", "\"\"")
-        buildConfigField("String", "API_TOKEN", "\"\"")
         manifestPlaceholders["cleartext"] = "false"
     }
 
@@ -27,9 +26,7 @@ android {
             // 10.0.2.2 is this PC as seen from the emulator. For a real phone on the same Wi-Fi, set
             // rapportino.apiUrl=http://<PC's LAN IP>:5080 in android/local.properties or gradle.properties.
             val apiUrl = localProperty("rapportino.apiUrl") ?: "http://10.0.2.2:5080"
-            val token = localProperty("rapportino.apiToken") ?: "dev-goran-token"
             buildConfigField("String", "API_URL", "\"$apiUrl\"")
-            buildConfigField("String", "API_TOKEN", "\"$token\"")
             manifestPlaceholders["cleartext"] = "true" // the dev server has no HTTPS
         }
         release {

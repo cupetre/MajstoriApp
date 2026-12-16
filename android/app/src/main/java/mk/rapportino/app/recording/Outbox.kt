@@ -14,4 +14,10 @@ class Outbox(private val dir: File, private val clock: () -> Long = System::curr
         dir.listFiles { f -> f.isFile && f.name.endsWith(".m4a") && f.length() > 0 }
             ?.sortedBy { it.name }
             .orEmpty()
+
+    companion object {
+        /** Each account has its own folder, so a note is never sent from someone else's account. */
+        fun of(filesDir: File, accountId: String?): Outbox =
+            Outbox(File(filesDir, "outbox").let { if (accountId == null) it else File(it, accountId) })
+    }
 }

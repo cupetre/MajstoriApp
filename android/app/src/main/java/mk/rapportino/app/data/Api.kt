@@ -13,14 +13,34 @@ import java.time.LocalDate
 import java.util.Locale
 import java.util.UUID
 
-/** An answer from the server that retrying will not fix (bad token, rejected file). */
-class ApiRejected(val code: Int, message: String) : IOException("HTTP $code: $message")
+/** An answer from the server that retrying will not fix (logged out, rejected file, number already used). */
+class ApiRejected(val code: Int, message: String) : IOException("HTTP $code: $message") {
+    /** The server's error code, for example "phone_taken". Null when it sent none. */
+    val reason: String? = runCatching { JSONObject(message).getString("error") }.getOrNull()
+}
 
 /**
  * The Rapportino server (pipeline/src/Rapportino.Api). Plain HttpURLConnection + org.json,
- * so the app needs no extra networking libraries.
+ * so the app needs no extra networking libraries. [token] is null until someone logs in.
  */
-class Api(private val baseUrl: String, private val token: String) {
+class Api(private val baseUrl: String, private val token: String? = null) {
+
+    suspend fun register(fullName: String, phone: String, email: String, password: String, occupation: String): Session =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject().put("fullName", fullName).put("phone", phone).put("email", email)
+                .put("password", password).put("occupation", occupation)
+            parseSession(JSONObject(postJson("/api/account/register", body)))
+        }
+
+    /** [login] is the phone number or the email. */
+    suspend fun logIn(login: String, password: String): Session = withContext(Dispatchers.IO) {
+        parseSession(JSONObject(postJson("/api/account/login", JSONObject().put("login", login).put("password", password))))
+    }
+
+    suspend fun logOut() = withContext(Dispatchers.IO) {
+        request("POST", "/api/account/logout")
+        Unit
+    }
 
     /** Sends one voice note. Safe to repeat: the server knows the file by its name. */
     suspend fun upload(file: File) = withContext(Dispatchers.IO) {
@@ -42,13 +62,15 @@ class Api(private val baseUrl: String, private val token: String) {
 
     /** [path] names the question being answered, so a repeated answer can't land on the next question. */
     suspend fun answer(reportId: String, path: String, value: String): DailyReport = withContext(Dispatchers.IO) {
-        val body = JSONObject().put("path", path).put("value", value).toString()
-        parseReport(JSONObject(request("POST", "/api/reports/$reportId/answer", "application/json") { it.write(body.toByteArray()) }!!))
+        parseReport(JSONObject(postJson("/api/reports/$reportId/answer", JSONObject().put("path", path).put("value", value))))
     }
 
     suspend fun confirm(reportId: String): DailyReport = withContext(Dispatchers.IO) {
         parseReport(JSONObject(request("POST", "/api/reports/$reportId/confirm")!!))
     }
+
+    private fun postJson(path: String, body: JSONObject): String =
+        request("POST", path, "application/json") { it.write(body.toString().toByteArray()) }!!
 
     /** Returns the body, or null for 204. Throws [ApiRejected] for 4xx and IOException for the rest. */
     private fun request(method: String, path: String, contentType: String? = null, write: ((java.io.OutputStream) -> Unit)? = null): String? {
@@ -57,7 +79,7 @@ class Api(private val baseUrl: String, private val token: String) {
             conn.requestMethod = method
             conn.connectTimeout = 15_000
             conn.readTimeout = 60_000
-            conn.setRequestProperty("Authorization", "Bearer $token")
+            if (token != null) conn.setRequestProperty("Authorization", "Bearer $token")
             conn.setRequestProperty("Accept", "application/json")
             if (method == "POST") {
                 conn.doOutput = true
@@ -74,7 +96,9 @@ class Api(private val baseUrl: String, private val token: String) {
             if (code == HttpURLConnection.HTTP_NO_CONTENT) return null
             if (code in 200..299) return conn.inputStream.bufferedReader().use { it.readText() }
             val error = conn.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (code in 400..499 && code != 408 && code != 429) throw ApiRejected(code, error)
+            val rejected = ApiRejected(code, error)
+            // 429 with a reason is a locked account, which waiting a few seconds won't fix.
+            if (code in 400..499 && code != 408 && (code != 429 || rejected.reason != null)) throw rejected
             throw IOException("HTTP $code: $error")
         } finally {
             conn.disconnect()
@@ -83,8 +107,22 @@ class Api(private val baseUrl: String, private val token: String) {
 
     companion object {
         /** Null when the build has no server set (release builds for now): the app shows sample data. */
-        fun fromBuildConfig(): Api? =
-            BuildConfig.API_URL.takeIf { it.isNotBlank() }?.let { Api(it, BuildConfig.API_TOKEN) }
+        fun fromBuildConfig(session: Session?): Api? =
+            BuildConfig.API_URL.takeIf { it.isNotBlank() }?.let { Api(it, session?.token) }
+
+        fun parseSession(s: JSONObject): Session {
+            val a = s.getJSONObject("account")
+            return Session(
+                token = s.getString("token"),
+                account = Account(a.getString("id"), a.getString("fullName"), a.getString("phone"), a.str("email"), a.getString("occupation")),
+            )
+        }
+
+        fun toJson(s: Session): JSONObject = JSONObject().put("token", s.token).put(
+            "account",
+            JSONObject().put("id", s.account.id).put("fullName", s.account.fullName).put("phone", s.account.phone)
+                .put("email", s.account.email ?: JSONObject.NULL).put("occupation", s.account.occupation),
+        )
 
         private val questionPath = Regex("""^jobs\[(\d+)\](?:\.materials\[(\d+)\])?""")
 

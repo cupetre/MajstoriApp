@@ -18,13 +18,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,7 +46,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import mk.rapportino.app.AppViewModel
 import mk.rapportino.app.R
-import mk.rapportino.app.data.SampleData
+import mk.rapportino.app.data.Account
 import mk.rapportino.app.ui.AppIcons
 import mk.rapportino.app.ui.SectionLabel
 import mk.rapportino.app.ui.hoursText
@@ -59,19 +65,28 @@ fun TodayScreen(
 ) {
     val report by vm.report.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
+    val account by vm.account.collectAsStateWithLifecycle()
+    var showAccount by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { vm.refresh() }
+
+    account?.takeIf { showAccount }?.let { AccountDialog(it, onLogOut = vm::logOut, onClose = { showAccount = false }) }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        Column {
-            Text(
-                LocalDate.now().format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)),
-                style = MaterialTheme.typography.bodyMedium,
-                color = Palette.Muted,
-            )
-            Text(stringResource(greeting(), SampleData.ELECTRICIAN), style = MaterialTheme.typography.headlineMedium)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    LocalDate.now().format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Palette.Muted,
+                )
+                Text(stringResource(greeting(), account?.firstName.orEmpty()), style = MaterialTheme.typography.headlineMedium)
+            }
+            IconButton(onClick = { showAccount = true }, modifier = Modifier.size(56.dp)) {
+                Icon(AppIcons.Person, contentDescription = stringResource(R.string.account_title), modifier = Modifier.size(28.dp))
+            }
         }
 
         report?.let { r ->
@@ -112,6 +127,34 @@ fun TodayScreen(
             }
         }
     }
+}
+
+@Composable
+private fun AccountDialog(account: Account, onLogOut: () -> Unit, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = Palette.Card,
+        title = { Text(account.fullName, style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(account.phone, style = MaterialTheme.typography.bodyLarge)
+                account.email?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
+                occupationLabel(account.occupation)?.let {
+                    Text(stringResource(it), style = MaterialTheme.typography.bodyLarge, color = Palette.Muted)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 56.dp)) {
+                Text(stringResource(R.string.close), style = MaterialTheme.typography.labelLarge)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onLogOut, modifier = Modifier.heightIn(min = 56.dp)) {
+                Text(stringResource(R.string.log_out), style = MaterialTheme.typography.labelLarge, color = Palette.Ink)
+            }
+        },
+    )
 }
 
 private fun greeting(): Int = when (LocalTime.now().hour) {

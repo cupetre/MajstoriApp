@@ -27,8 +27,14 @@ Then: PWA first (link + "add to home screen", no store cut), same .NET + Postgre
 
 Four tabs only: Денес · Клиенти · Распоред · Понуди.
 
+## Decided 16 Dec 2026 (Hristijan)
+- **Accounts:** register with full name, phone, email, password and occupation; log in with phone or email + password. Built.
+- **Client first, then record:** the record button opens his client list (most recent first, "+ New client" on top). He taps a client and talks, so each recording belongs to one client. Several clients in a day = several short recordings, and one report for the day covers them all.
+- **Clients:** typed once (only the name is required), then picked. Every job, hour and material links to the client: account → clients → jobs → hours and materials. Nobody sees another account's clients.
+- This replaces "talk about the whole day in one go" and removes the "which customer?" question. Watch whether people with many small jobs mind making several recordings.
+
 ## UX principles
-One big button · voice in, read back, confirm · 56 px+ targets, 17 px+ text, high contrast (gloves, sunlight) · their words and formal Вие, never "AI" / "fully automatic" · nothing to learn, phone number is the account · private by default, nothing reaches a customer without a tap.
+One big button · voice in, read back, confirm · 56 px+ targets, 17 px+ text, high contrast (gloves, sunlight) · their words and formal Вие, never "AI" / "fully automatic" · nothing to learn, log in once and stay logged in · private by default, nothing reaches a customer without a tap.
 
 ## Feature roadmap
 - **Now (Viber, Stage A–B):** daily report text + PDF, read-back, one question, helpers merged.

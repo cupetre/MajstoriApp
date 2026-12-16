@@ -15,6 +15,7 @@ object AppIcons {
         "people",
         "M5 8a4 4 0 1 0 8 0a4 4 0 1 0 -8 0", "M2 21c0-4 3-6 7-6s7 2 7 6", "M16 4a4 4 0 0 1 0 8", "M22 21c0-3-1.5-5-4-5.6",
     )
+    val Person = stroke("person", "M8 8a4 4 0 1 0 8 0a4 4 0 1 0 -8 0", "M4 21c0-4 3.5-6.5 8-6.5s8 2.5 8 6.5")
     val Calendar = stroke(
         "calendar", "M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2H5a2 2 0 0 1 -2 -2V7a2 2 0 0 1 2 -2z", "M3 10h18M8 3v4M16 3v4",
     )

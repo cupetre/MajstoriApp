@@ -34,6 +34,7 @@
   .error { background:var(--err); padding:8px 12px; border-radius:8px; margin-bottom:12px; }
   .grid2 { display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
   @media (max-width: 1100px) { .grid2 { grid-template-columns: 1fr; } }
+  table { width:100%; border-collapse:collapse; } th, td { text-align:left; padding:8px 10px 8px 0; border-bottom:1px solid var(--line); } th { color:var(--muted); font-weight:600; font-size:13px; }
   #login { max-width:360px; margin:80px auto; }
   input { font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; width:100%; }
 </style>
@@ -42,6 +43,7 @@
 <header>
   <h1>Rapportino · review</h1>
   <span class="hint">Every report is checked by a person before it goes to the phone.</span>
+  <button class="act" id="accounts" style="margin-left:auto" hidden>Accounts</button>
 </header>
 
 <div id="login" hidden>
@@ -194,8 +196,34 @@ async function openNote(id) {
   loadList();
 }
 
+async function openAccounts() {
+  const people = await api("GET", "/admin/electricians");
+  selected = null;
+  const section = document.createElement("section");
+  section.innerHTML = `<h2>Accounts</h2><table><thead><tr><th>Name</th><th>Phone</th><th>Email</th><th>Occupation</th><th>Notes</th><th></th></tr></thead><tbody></tbody></table>
+    <p class="note">Forgotten password: make sure it is really them (call the number in the list), then reset it and tell them the new one. It is shown once, and their phones are logged out.</p>`;
+  for (const p of people) {
+    const row = section.querySelector("tbody").insertRow();
+    for (const v of [p.name, p.phone, p.email || "–", p.occupation.replace("_", " / "), p.notes]) row.insertCell().textContent = v;
+    const b = document.createElement("button");
+    b.className = "act"; b.textContent = "Reset password";
+    b.onclick = async () => {
+      if (!confirm(`Give ${p.name} a new password? The old one stops working.`)) return;
+      try {
+        const { password } = await api("POST", `/admin/electricians/${p.id}/reset-password`);
+        b.replaceWith(Object.assign(document.createElement("strong"), { textContent: "New password: " + password }));
+      } catch (e) { alert(e.message); }
+    };
+    row.insertCell().append(b);
+  }
+  document.getElementById("detail").replaceChildren(section);
+  loadList();
+}
+document.getElementById("accounts").onclick = () => openAccounts().catch(e => alert(e.message));
+
 function start() {
   const has = !!sessionStorage.getItem(KEY);
+  document.getElementById("accounts").hidden = !has;
   document.getElementById("login").hidden = has;
   document.getElementById("app").hidden = !has;
   if (has) loadList().catch(e => alert(e.message));

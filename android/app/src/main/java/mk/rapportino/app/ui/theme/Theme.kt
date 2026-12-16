@@ -25,6 +25,7 @@ object Palette {
     val WarnBg = Color(0xFFFEF3C7)
     val WarnBorder = Color(0xFFD97706)
     val WarnText = Color(0xFF92400E)
+    val Error = Color(0xFFB91C1C)
     val OkBg = Color(0xFFDCFCE7)
     val OkText = Color(0xFF166534)
     val Ok = Color(0xFF15803D)
@@ -45,6 +46,7 @@ private val colors = lightColorScheme(
     onSurface = Palette.Ink,
     onSurfaceVariant = Palette.Muted,
     outline = Palette.Line,
+    error = Palette.Error,
 )
 
 private val type = Typography(

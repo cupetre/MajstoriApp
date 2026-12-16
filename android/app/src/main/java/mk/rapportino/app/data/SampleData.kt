@@ -9,7 +9,7 @@ import java.time.LocalDate
 object SampleData {
     /** Sample jobs are dated around the real current day, so every screen agrees on "today". */
     val today: LocalDate = LocalDate.now()
-    const val ELECTRICIAN = "Goran"
+    val account = Account("sample", "Goran Stojanovski", "+38970000000", null, "electrician")
 
     val report = DailyReport(
         date = today,

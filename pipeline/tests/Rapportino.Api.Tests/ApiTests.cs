@@ -20,8 +20,15 @@ public sealed class FakeTranscriber : ITranscriber
     public bool Enabled { get; set; } = true;
     public Exception? Throw { get; set; }
 
-    public Task<string> Transcribe(string audioPath, CancellationToken ct) =>
-        Throw is not null ? Task.FromException<string>(Throw) : Task.FromResult(Normal);
+    /// <summary>Something a person does while Whisper is still reading the file.</summary>
+    public Func<Task>? Meanwhile { get; set; }
+
+    public async Task<string> Transcribe(string audioPath, CancellationToken ct)
+    {
+        await using var reading = AudioStore.OpenRead(audioPath);
+        if (Meanwhile is not null) await Meanwhile();
+        return Throw is not null ? throw Throw : Normal;
+    }
 }
 
 public sealed class FakeExtractor : IExtractor
@@ -60,6 +67,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("ConnectionStrings:Db", Db);
         builder.UseSetting("Admin:Key", AdminKey);
         builder.UseSetting("Processing:Enabled", "false");
+        builder.UseSetting("Accounts:AttemptsPerMinute", "100000");
         builder.UseSetting("Storage:AudioDir", AudioDir);
         builder.ConfigureTestServices(s =>
         {
@@ -75,9 +83,14 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         return c;
     }
 
+    private static int _lastPhone = 100_000;
+
+    /// <summary>A logged-in phone of a newly registered electrician.</summary>
     public async Task<HttpClient> Phone(string name = "Горан")
     {
-        var res = await Admin().PostAsJsonAsync("/admin/electricians", new { name });
+        var phone = $"+38970{Interlocked.Increment(ref _lastPhone):D6}";
+        var res = await CreateClient().PostAsJsonAsync("/api/account/register",
+            new { fullName = name, phone, password = "test-password", occupation = "electrician" });
         res.EnsureSuccessStatusCode();
         var token = (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString();
         var c = CreateClient();
@@ -104,7 +117,12 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     }
 }
 
-public class ApiTests : IClassFixture<ApiFactory>
+/// <summary>One server and one database for all test classes, so they run one after another.</summary>
+[CollectionDefinition("api")]
+public sealed class ApiCollection : ICollectionFixture<ApiFactory>;
+
+[Collection("api")]
+public class ApiTests
 {
     private readonly ApiFactory _f;
 
@@ -113,6 +131,7 @@ public class ApiTests : IClassFixture<ApiFactory>
         _f = f;
         _f.Transcriber.Enabled = true;
         _f.Transcriber.Throw = null;
+        _f.Transcriber.Meanwhile = null;
         _f.Extractor.Enabled = true;
         _f.Extractor.Throw = null;
     }
@@ -288,6 +307,38 @@ public class ApiTests : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.NoContent, (await _f.Admin().DeleteAsync($"/admin/notes/{id}")).StatusCode);
         Assert.False(File.Exists(note.AudioPath));
         Assert.Equal(HttpStatusCode.NotFound, (await _f.Admin().GetAsync($"/admin/notes/{id}")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // and Whisper fails on it
+    public async Task A_note_can_be_discarded_while_it_is_being_transcribed(bool whisperFails)
+    {
+        await _f.RunPending(); // nothing left over from other tests
+        var id = await Upload(await _f.Phone(), "note-900.m4a");
+        var path = (await _f.Note(id)).AudioPath;
+        if (whisperFails) _f.Transcriber.Throw = new InvalidOperationException("Whisper is down.");
+        HttpStatusCode? discarded = null;
+        _f.Transcriber.Meanwhile = async () => discarded = (await _f.Admin().DeleteAsync($"/admin/notes/{id}")).StatusCode;
+
+        await _f.RunPending();
+
+        Assert.Equal(HttpStatusCode.NoContent, discarded);
+        Assert.Equal(HttpStatusCode.NotFound, (await _f.Admin().GetAsync($"/admin/notes/{id}")).StatusCode);
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task A_transcript_typed_by_hand_is_not_overwritten_by_whisper()
+    {
+        await _f.RunPending();
+        _f.Extractor.Enabled = false;
+        var id = await Upload(await _f.Phone(), "note-910.m4a");
+        _f.Transcriber.Meanwhile = () => _f.Admin().PutAsJsonAsync($"/admin/notes/{id}/transcript", new { text = "Напишано рачно." });
+
+        await _f.RunPending();
+
+        Assert.Equal("Напишано рачно.", (await _f.Note(id)).Transcript);
     }
 
     [Fact]

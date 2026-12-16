@@ -11,7 +11,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import mk.rapportino.app.data.Api
 import mk.rapportino.app.data.ApiRejected
-import java.io.File
+import mk.rapportino.app.data.SessionStore
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -22,14 +22,15 @@ import java.util.concurrent.TimeUnit
 class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val api = Api.fromBuildConfig() ?: return Result.success()
-        val outbox = Outbox(File(applicationContext.filesDir, "outbox"))
+        val session = SessionStore(applicationContext).load() ?: return Result.success() // sent after the next log in
+        val api = Api.fromBuildConfig(session) ?: return Result.success()
+        val outbox = Outbox.of(applicationContext.filesDir, session.account.id)
         for (file in outbox.pending()) {
             try {
                 api.upload(file)
                 file.delete()
             } catch (e: ApiRejected) {
-                // Bad token or a file the server refuses: retrying won't help. The note stays on the phone.
+                // Logged out, or a file the server refuses: retrying won't help. The note stays on the phone.
                 return Result.failure()
             } catch (e: IOException) {
                 return Result.retry()

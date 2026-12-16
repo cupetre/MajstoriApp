@@ -23,14 +23,17 @@ public static class Auth
 
             var db = http.RequestServices.GetRequiredService<AppDb>();
             var hash = Hash(header["Bearer ".Length..].Trim());
-            var electrician = await db.Electricians.AsNoTracking().FirstOrDefaultAsync(e => e.TokenHash == hash);
-            if (electrician is null) return Results.Unauthorized();
+            var session = await db.Sessions.AsNoTracking().Include(s => s.Electrician).FirstOrDefaultAsync(s => s.TokenHash == hash);
+            if (session is null) return Results.Unauthorized();
 
-            http.Items[nameof(Electrician)] = electrician;
+            http.Items[nameof(Electrician)] = session.Electrician;
+            http.Items[nameof(Session)] = session.Id;
             return await next(ctx);
         });
 
     public static Electrician CurrentElectrician(this HttpContext http) => (Electrician)http.Items[nameof(Electrician)]!;
+
+    public static Guid CurrentSession(this HttpContext http) => (Guid)http.Items[nameof(Session)]!;
 
     /// <summary>Review requests: "X-Admin-Key: &lt;Admin:Key&gt;". Refuses everything when no key is configured.</summary>
     public static RouteGroupBuilder RequireAdmin(this RouteGroupBuilder group) =>

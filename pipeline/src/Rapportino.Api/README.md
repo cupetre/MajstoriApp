@@ -28,7 +28,8 @@ Then:
 dotnet run --project pipeline/src/Rapportino.Api --launch-profile http
 ```
 - Review page: http://localhost:5080 — admin key `dev-admin-key` (from `appsettings.Development.json`).
-- The dev electrician "Горан Стојановски" has phone token `dev-goran-token`; the debug app build uses it.
+- Log in to the app as the dev electrician "Горан Стојановски" with the phone and password under `DevElectrician` in `appsettings.Development.json`, or register a new account.
+- The database is created and upgraded on start (EF migrations), keeping the data. After changing `Data/AppDb.cs`: `dotnet ef migrations add <Name> -o Data/Migrations` in this folder.
 - The server listens on all interfaces on port 5080, so a real phone on the same Wi-Fi can reach it (see android/README.md).
 
 ### Turn on Claude (drafts the JSON)
@@ -54,17 +55,30 @@ If speaches is not running, new notes show an error after 3 tries; paste the tra
 
 Any other service with the same `/v1/audio/transcriptions` shape works too (set `Whisper:Url`, `Whisper:ApiKey`, `Whisper:Model`). A hosted one receives the audio, so check its data terms first: the messages contain customers' names and addresses.
 
+## Accounts
+- Register with full name, phone, password, occupation and (not required) email. Log in with the phone **or** the email plus the password. A number is the same account however it is typed (`070 123 456`, `+389 70 123 456`).
+- A phone stays logged in until log out. Passwords are stored hashed, tokens as SHA-256.
+- 10 wrong passwords lock the account for 10 minutes; each address gets 20 register/log in calls a minute (`Accounts:AttemptsPerMinute`).
+- **Forgotten password:** review page → Accounts → Reset password. Check who is asking first, then tell them the new one. It is shown once and their phones are logged out.
+- Errors are codes (`{ "error": "phone_taken" }`); the app has the words. A wrong password is a 400, because phones drop the body of a 401.
+
 ## Endpoints
 | | Path | Who |
 |---|---|---|
+| POST | `/api/account/register` `{ fullName, phone, email?, password, occupation }` → token + account | anyone |
+| POST | `/api/account/login` `{ login, password }` → token + account | anyone |
+| GET | `/api/account` | phone |
+| POST | `/api/account/logout` | phone |
 | POST | `/api/notes` (multipart, field `audio`) | phone, `Authorization: Bearer <token>` |
 | GET | `/api/reports/latest` (204 if none) | phone |
-| POST | `/api/reports/{id}/answer` `{ "value": "2" }` | phone |
+| POST | `/api/reports/{id}/answer` `{ "path": "jobs[0].customer", "value": "2" }` | phone |
 | POST | `/api/reports/{id}/confirm` | phone |
 | GET/PUT/POST | `/admin/notes…` (list, detail, audio, transcript, extract, extraction, approve, retry) | review page, `X-Admin-Key` |
-| POST | `/admin/electricians` `{ "name": "…" }` → token, shown once | you, when onboarding an electrician |
+| DELETE | `/admin/notes/{id}` | review page (Discard) |
+| GET | `/admin/electricians` | review page |
+| POST | `/admin/electricians/{id}/reset-password` → new password, shown once | review page |
 
 ## Not done yet
-- EF migrations (tables are created with `EnsureCreated`; fine while there is no data to keep).
-- HTTPS and a real host (Azure) for phones outside the Wi-Fi.
+- **HTTPS and a real host (Azure). Needed before any real person registers:** without it the password travels unencrypted.
+- Changing your own password, and resetting it by SMS or email.
 - Answering the question by voice; PDF report; sending the report on Viber.

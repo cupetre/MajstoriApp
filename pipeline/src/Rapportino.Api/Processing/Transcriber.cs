@@ -27,7 +27,7 @@ public sealed class WhisperHttpTranscriber(HttpClient http, IConfiguration confi
     public async Task<string> Transcribe(string audioPath, CancellationToken ct)
     {
         using var form = new MultipartFormDataContent();
-        await using var audio = File.OpenRead(audioPath);
+        await using var audio = AudioStore.OpenRead(audioPath);
         var file = new StreamContent(audio);
         file.Headers.ContentType = new MediaTypeHeaderValue("audio/mp4");
         form.Add(file, "file", Path.GetFileName(audioPath));

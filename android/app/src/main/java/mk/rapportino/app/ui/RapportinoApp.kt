@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -34,6 +35,7 @@ import mk.rapportino.app.ui.screens.DocumentsScreen
 import mk.rapportino.app.ui.screens.RecordScreen
 import mk.rapportino.app.ui.screens.ReviewScreen
 import mk.rapportino.app.ui.screens.ScheduleScreen
+import mk.rapportino.app.ui.screens.SignInScreens
 import mk.rapportino.app.ui.screens.TodayScreen
 import mk.rapportino.app.ui.theme.Palette
 
@@ -56,9 +58,15 @@ private enum class Tab(val route: String, val label: Int, val icon: ImageVector)
     Documents(Routes.DOCUMENTS, R.string.tab_documents, AppIcons.Document),
 }
 
-/** Four tabs, no more (design rule). Recording and the report check are full screens without tabs. */
+/** Log in first, then four tabs, no more (design rule). Recording and the report check are full screens without tabs. */
 @Composable
 fun RapportinoApp(vm: AppViewModel = viewModel()) {
+    val account by vm.account.collectAsStateWithLifecycle()
+    if (account == null) SignInScreens(vm) else MainScreens(vm)
+}
+
+@Composable
+private fun MainScreens(vm: AppViewModel) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route

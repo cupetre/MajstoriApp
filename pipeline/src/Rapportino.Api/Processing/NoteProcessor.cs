@@ -18,10 +18,20 @@ public sealed class AudioStore(IConfiguration config, IHostEnvironment env)
         return path;
     }
 
-    public static void Delete(VoiceNote note)
+    /// <summary>Reading must not stop someone from discarding the recording meanwhile.</summary>
+    public static FileStream OpenRead(string path) =>
+        new(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 64 * 1024, useAsync: true);
+
+    /// <summary>
+    /// Saves the change to the note first and deletes the file after, so a save that is refused
+    /// (someone else changed the note) never leaves a note without its recording.
+    /// </summary>
+    public static async Task SaveAndDelete(AppDb db, VoiceNote note, CancellationToken ct)
     {
-        if (note.AudioPath is { } path && File.Exists(path)) File.Delete(path);
+        var path = note.AudioPath;
         note.AudioPath = null;
+        await db.SaveChangesAsync(ct);
+        if (path is not null && File.Exists(path)) File.Delete(path);
     }
 }
 
@@ -46,11 +56,10 @@ public sealed class NoteProcessor(AppDb db, ITranscriber transcriber, IExtractor
     {
         if (note.Status >= NoteStatus.Approved) throw new InvalidOperationException("This report was already sent to the phone.");
         note.Transcript = transcript.Trim();
-        AudioStore.Delete(note);
         if (note.Status < NoteStatus.Transcribed) note.Status = NoteStatus.Transcribed;
         note.Error = null;
         note.Attempts = 0;
-        await db.SaveChangesAsync(ct);
+        await AudioStore.SaveAndDelete(db, note, ct);
     }
 
     public async Task Extract(VoiceNote note, CancellationToken ct)
@@ -95,12 +104,25 @@ public sealed class NoteProcessor(AppDb db, ITranscriber transcriber, IExtractor
                     await Extract(note, ct);
                 moved++;
             }
+            catch (DbUpdateConcurrencyException)
+            {
+                // A person discarded or changed the note meanwhile: theirs counts, not ours.
+                log.LogInformation("Voice note {Id} was changed while it was being processed", note.Id);
+                db.Entry(note).State = EntityState.Detached;
+            }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 log.LogWarning(ex, "Voice note {Id} failed at {Status}", note.Id, note.Status);
                 note.Attempts = ex is NoSpeechException ? VoiceNote.MaxAttempts : note.Attempts + 1;
                 note.Error = ex.Message;
-                await db.SaveChangesAsync(ct);
+                try
+                {
+                    await db.SaveChangesAsync(ct);
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    db.Entry(note).State = EntityState.Detached;
+                }
             }
         }
         return moved;
