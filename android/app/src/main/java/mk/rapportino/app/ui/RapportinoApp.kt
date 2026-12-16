@@ -29,9 +29,11 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import mk.rapportino.app.AppViewModel
 import mk.rapportino.app.R
+import mk.rapportino.app.ui.screens.CustomerFormScreen
 import mk.rapportino.app.ui.screens.CustomerScreen
 import mk.rapportino.app.ui.screens.CustomersScreen
 import mk.rapportino.app.ui.screens.DocumentsScreen
+import mk.rapportino.app.ui.screens.PickCustomerScreen
 import mk.rapportino.app.ui.screens.RecordScreen
 import mk.rapportino.app.ui.screens.ReviewScreen
 import mk.rapportino.app.ui.screens.ScheduleScreen
@@ -41,14 +43,22 @@ import mk.rapportino.app.ui.theme.Palette
 
 object Routes {
     const val TODAY = "today"
-    const val RECORD = "record"
+    const val PICK = "pick"
+    const val RECORD = "record/{id}"
     const val REVIEW = "review"
     const val CUSTOMERS = "customers"
     const val CUSTOMER = "customer/{id}"
+    const val CUSTOMER_EDIT = "customer/{id}/edit"
+    const val CUSTOMER_NEW = "new-customer/{record}"
     const val SCHEDULE = "schedule"
     const val DOCUMENTS = "documents"
 
+    fun record(customerId: String) = "record/$customerId"
     fun customer(id: String) = "customer/$id"
+    fun editCustomer(id: String) = "customer/$id/edit"
+
+    /** [record]: start recording for the new client right after saving. */
+    fun newCustomer(record: Boolean) = "new-customer/$record"
 }
 
 private enum class Tab(val route: String, val label: Int, val icon: ImageVector) {
@@ -85,6 +95,9 @@ private fun MainScreens(vm: AppViewModel) {
         else -> Modifier.statusBarsPadding()
     }
 
+    // Client first, then talk. With no clients yet, straight to typing the first one.
+    val startRecording = { nav.navigate(if (vm.customers.value.isEmpty()) Routes.newCustomer(record = true) else Routes.PICK) }
+
     Scaffold(
         containerColor = Palette.Paper,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -94,14 +107,52 @@ private fun MainScreens(vm: AppViewModel) {
             composable(Routes.TODAY) {
                 TodayScreen(
                     vm = vm,
-                    onRecord = { nav.navigate(Routes.RECORD) },
+                    onRecord = startRecording,
                     onOpenReport = { nav.navigate(Routes.REVIEW) },
                     onOpenCustomer = { if (vm.customer(it) != null) nav.navigate(Routes.customer(it)) },
                 )
             }
-            composable(Routes.RECORD) {
+            composable(Routes.PICK) {
+                PickCustomerScreen(
+                    vm = vm,
+                    onPick = { nav.navigate(Routes.record(it)) },
+                    onNew = { nav.navigate(Routes.newCustomer(record = true)) },
+                    onBack = { nav.popBackStack() },
+                )
+            }
+            composable(Routes.CUSTOMER_NEW) { backStack ->
+                val record = backStack.arguments?.getString("record") == "true"
+                CustomerFormScreen(
+                    title = stringResource(R.string.customer_new_title),
+                    saveText = stringResource(if (record) R.string.customer_save_and_talk else R.string.save),
+                    customer = null,
+                    onBack = { nav.popBackStack() },
+                    onSave = { name, address, phone ->
+                        val id = vm.addCustomer(name, address, phone)
+                        // The form is done: cancelling the recording must not lead back to it and add the client again.
+                        nav.navigate(if (record) Routes.record(id) else Routes.customer(id)) {
+                            popUpTo(Routes.CUSTOMER_NEW) { inclusive = true }
+                        }
+                    },
+                )
+            }
+            composable(Routes.CUSTOMER_EDIT) { backStack ->
+                val id = backStack.arguments?.getString("id").orEmpty()
+                CustomerFormScreen(
+                    title = stringResource(R.string.customer_edit_title),
+                    saveText = stringResource(R.string.save),
+                    customer = vm.customer(id),
+                    onBack = { nav.popBackStack() },
+                    onSave = { name, address, phone ->
+                        vm.editCustomer(id, name, address, phone)
+                        nav.popBackStack()
+                    },
+                )
+            }
+            composable(Routes.RECORD) { backStack ->
                 RecordScreen(
                     vm = vm,
+                    customerId = backStack.arguments?.getString("id").orEmpty(),
                     onDone = { nav.popBackStack(Routes.TODAY, inclusive = false) },
                     onCancel = { nav.popBackStack() },
                 )
@@ -110,30 +161,35 @@ private fun MainScreens(vm: AppViewModel) {
                 ReviewScreen(
                     vm = vm,
                     onBack = { nav.popBackStack() },
-                    onFix = { nav.navigate(Routes.RECORD) },
+                    onFix = { id -> if (id != null && vm.customer(id) != null) nav.navigate(Routes.record(id)) else startRecording() },
                     onConfirmed = { id ->
-                        // Customer files are still sample data, so a real customer may not have one yet.
-                        if (vm.customer(id) != null) nav.navigate(Routes.customer(id)) { popUpTo(Routes.TODAY) }
+                        // Reports from before the client list have no client to open.
+                        if (id != null && vm.customer(id) != null) nav.navigate(Routes.customer(id)) { popUpTo(Routes.TODAY) }
                         else nav.popBackStack(Routes.TODAY, inclusive = false)
                     },
                 )
             }
             composable(Routes.CUSTOMERS) {
-                CustomersScreen(vm = vm, onOpen = { nav.navigate(Routes.customer(it)) })
+                CustomersScreen(
+                    vm = vm,
+                    onOpen = { nav.navigate(Routes.customer(it)) },
+                    onNew = { nav.navigate(Routes.newCustomer(record = false)) },
+                )
             }
             composable(Routes.CUSTOMER) { backStack ->
+                val id = backStack.arguments?.getString("id").orEmpty()
                 CustomerScreen(
                     vm = vm,
-                    customerId = backStack.arguments?.getString("id"),
+                    customerId = id,
                     onBack = { nav.popBackStack() },
-                    onDocuments = { nav.switchTab(Routes.DOCUMENTS) },
-                    onRecord = { nav.navigate(Routes.RECORD) },
+                    onEdit = { nav.navigate(Routes.editCustomer(id)) },
+                    onRecord = { nav.navigate(Routes.record(id)) },
                 )
             }
             composable(Routes.SCHEDULE) {
                 ScheduleScreen(
                     vm = vm,
-                    onRecord = { nav.navigate(Routes.RECORD) },
+                    onRecord = startRecording,
                     onQuote = { nav.switchTab(Routes.DOCUMENTS) },
                 )
             }

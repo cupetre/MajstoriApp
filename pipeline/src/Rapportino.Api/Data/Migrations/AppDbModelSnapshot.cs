@@ -22,6 +22,34 @@ namespace Rapportino.Api.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Rapportino.Api.Data.Client", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Address")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ElectricianId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Phone")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ElectricianId");
+
+                    b.ToTable("clients", (string)null);
+                });
+
             modelBuilder.Entity("Rapportino.Api.Data.Electrician", b =>
                 {
                     b.Property<Guid>("Id")
@@ -108,6 +136,9 @@ namespace Rapportino.Api.Data.Migrations
                     b.Property<string>("AudioPath")
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("ClientId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("ClientRef")
                         .IsRequired()
                         .HasColumnType("text");
@@ -142,12 +173,25 @@ namespace Rapportino.Api.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ClientId");
+
                     b.HasIndex("Status");
 
                     b.HasIndex("ElectricianId", "ClientRef")
                         .IsUnique();
 
                     b.ToTable("voice_notes", (string)null);
+                });
+
+            modelBuilder.Entity("Rapportino.Api.Data.Client", b =>
+                {
+                    b.HasOne("Rapportino.Api.Data.Electrician", "Electrician")
+                        .WithMany()
+                        .HasForeignKey("ElectricianId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Electrician");
                 });
 
             modelBuilder.Entity("Rapportino.Api.Data.Session", b =>
@@ -163,11 +207,18 @@ namespace Rapportino.Api.Data.Migrations
 
             modelBuilder.Entity("Rapportino.Api.Data.VoiceNote", b =>
                 {
+                    b.HasOne("Rapportino.Api.Data.Client", "Client")
+                        .WithMany()
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Rapportino.Api.Data.Electrician", "Electrician")
                         .WithMany()
                         .HasForeignKey("ElectricianId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Client");
 
                     b.Navigation("Electrician");
                 });

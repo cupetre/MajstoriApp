@@ -62,6 +62,12 @@ Any other service with the same `/v1/audio/transcriptions` shape works too (set 
 - **Forgotten password:** review page → Accounts → Reset password. Check who is asking first, then tell them the new one. It is shown once and their phones are logged out.
 - Errors are codes (`{ "error": "phone_taken" }`); the app has the words. A wrong password is a 400, because phones drop the body of a 401.
 
+## Clients
+- Every account has its own clients. The phone makes the id, so a client can be added without signal; the phone sends clients first, then the recordings.
+- A recording sent with a `clientId` belongs to that client. **The picked client beats what was heard:** whatever Whisper, Claude or the reviewer writes as customer, the report gets the picked client's name, and neither the customer nor the place is asked about. A place he mentions is kept; otherwise the client's address is used.
+- Totals (days, hours, material) count only reports the electrician confirmed.
+- Recordings from before the client list have no client and work as they did.
+
 ## Endpoints
 | | Path | Who |
 |---|---|---|
@@ -69,7 +75,9 @@ Any other service with the same `/v1/audio/transcriptions` shape works too (set 
 | POST | `/api/account/login` `{ login, password }` → token + account | anyone |
 | GET | `/api/account` | phone |
 | POST | `/api/account/logout` | phone |
-| POST | `/api/notes` (multipart, field `audio`) | phone, `Authorization: Bearer <token>` |
+| GET | `/api/clients` → clients, last used first, with days and materials | phone |
+| PUT | `/api/clients/{id}` `{ name, address?, phone? }` (adds or changes) | phone |
+| POST | `/api/notes` (multipart, field `audio`, optional `clientId`; 409 `client_unknown`) | phone, `Authorization: Bearer <token>` |
 | GET | `/api/reports/latest` (204 if none) | phone |
 | POST | `/api/reports/{id}/answer` `{ "path": "jobs[0].customer", "value": "2" }` | phone |
 | POST | `/api/reports/{id}/confirm` | phone |
@@ -81,4 +89,6 @@ Any other service with the same `/v1/audio/transcriptions` shape works too (set 
 ## Not done yet
 - **HTTPS and a real host (Azure). Needed before any real person registers:** without it the password travels unencrypted.
 - Changing your own password, and resetting it by SMS or email.
+- **One report per day:** each recording still makes its own report, and the phone shows only the newest one.
+- Deleting or merging clients.
 - Answering the question by voice; PDF report; sending the report on Viber.

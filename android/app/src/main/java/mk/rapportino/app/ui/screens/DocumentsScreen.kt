@@ -141,7 +141,7 @@ private fun QuoteCard() {
 
 @Composable
 private fun HandoverCard(vm: AppViewModel) {
-    val c = vm.customers.first()
+    val c = SampleData.customers.first()
     val fmt = DateTimeFormatter.ofPattern("dd.MM.yyyy")
     Card {
         Column {

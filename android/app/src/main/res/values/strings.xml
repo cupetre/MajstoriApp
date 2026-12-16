@@ -8,7 +8,7 @@
 
     <!-- Tabs -->
     <string name="tab_today">Today</string>
-    <string name="tab_customers">Customers</string>
+    <string name="tab_customers">Clients</string>
     <string name="tab_schedule">Schedule</string>
     <string name="tab_documents">Documents</string>
 
@@ -20,6 +20,7 @@
     <string name="unknown">?</string>
     <string name="coming_soon">Coming in the next version</string>
 
+    <string name="save">Save</string>
     <string name="close">Close</string>
     <string name="please_wait">One moment\u2026</string>
 
@@ -72,7 +73,7 @@
     <string name="report_confirmed">Report confirmed</string>
     <string name="report_tap_to_open">Tap to open it</string>
     <string name="record_cta">Tap and talk</string>
-    <string name="record_cta_hint">Where you worked, who, how many hours, what material</string>
+    <string name="record_cta_hint">Pick the client, then say who worked, how many hours, what material</string>
     <string name="record_cta_a11y">Record today\'s voice note</string>
     <string name="today_section">TODAY</string>
     <plurals name="outbox_waiting">
@@ -82,9 +83,9 @@
     <string name="outbox_hint">It goes out as soon as you have signal.</string>
 
     <!-- Record -->
-    <string name="recording">Recording</string>
+    <string name="recording_for">Recording for</string>
     <string name="record_say_these">SAY THESE 4 THINGS</string>
-    <string name="record_item_where">Where / which customer</string>
+    <string name="record_item_what">What you did</string>
     <string name="record_item_who">Who worked, how many hours</string>
     <string name="record_item_material">Material and how much</string>
     <string name="record_item_next">What is left for next time</string>
@@ -112,8 +113,24 @@
     <string name="review_correct">Correct</string>
 
     <!-- Customers -->
-    <string name="customers_title">Customers</string>
-    <string name="customer_since">%1$s · since %2$s</string>
+    <string name="customers_title">Clients</string>
+    <string name="customers_empty">No clients yet. Add the first one; you only type it once.</string>
+    <string name="pick_customer_title">Who was it for?</string>
+    <string name="pick_customer_hint">Tap the client, then talk</string>
+    <string name="customer_new">New client</string>
+    <string name="customer_new_title">New client</string>
+    <string name="customer_edit_title">Edit client</string>
+    <string name="customer_save_and_talk">Save and talk</string>
+    <string name="field_client_name">Name</string>
+    <string name="field_client_name_hint">The way you call them, for example Petrovski</string>
+    <string name="field_client_address">Address (not required)</string>
+    <string name="field_client_phone">Phone number (not required)</string>
+    <string name="error_client_name">Enter the client\'s name.</string>
+    <string name="customer_since">since %1$s</string>
+    <string name="customer_edit">Edit</string>
+    <string name="customer_add_details">Add address or phone</string>
+    <string name="customer_no_history">Nothing here yet. Hours and material appear once you confirm a report for this client.</string>
+    <string name="customer_record">Talk about this client</string>
     <string name="customer_call">Call</string>
     <string name="customer_map">Map</string>
     <string name="customer_hours">hours</string>
@@ -121,9 +138,6 @@
     <string name="customer_workers">workers</string>
     <string name="customer_material">MATERIAL SO FAR</string>
     <string name="customer_days_section">DAYS</string>
-    <string name="customer_ask_voice">Ask by voice: “How much is on %1$s?”</string>
-    <string name="customer_handover">Handover</string>
-    <string name="customer_bill">Bill the customer</string>
 
     <!-- Schedule -->
     <string name="schedule_title">Schedule</string>
@@ -131,7 +145,7 @@
     <string name="schedule_add_voice_example">“Tomorrow at 8, Petrovski, the board”</string>
     <string name="schedule_dont_forget">DON\'T FORGET TO TAKE</string>
     <string name="schedule_open_map">Open map to %1$s</string>
-    <string name="schedule_notify">Tell customers the evening before</string>
+    <string name="schedule_notify">Tell clients the evening before</string>
     <string name="schedule_notify_hint">“Your electrician comes tomorrow at 8” · coming soon</string>
     <string name="schedule_empty">Nothing planned. Add a job by voice.</string>
     <string name="schedule_make_quote">Make a quote after the visit</string>
@@ -152,11 +166,11 @@
     <string name="doc_months">%1$d months</string>
     <string name="doc_valid_until">Valid until</string>
     <string name="doc_reminder">Reminder one month before it ends</string>
-    <string name="doc_sign_quote">SIGNATURE: CUSTOMER ACCEPTS THE QUOTE</string>
+    <string name="doc_sign_quote">SIGNATURE: CLIENT ACCEPTS THE QUOTE</string>
     <string name="doc_sign_handover">SIGNATURE: WORK RECEIVED</string>
     <string name="doc_sign_warranty">YOUR SIGNATURE</string>
     <string name="doc_sign_hint">Sign here with a finger</string>
     <string name="doc_sign_clear">Clear</string>
     <string name="doc_save">Save</string>
-    <string name="doc_send_pdf">Send PDF to customer</string>
+    <string name="doc_send_pdf">Send PDF to client</string>
 </resources>

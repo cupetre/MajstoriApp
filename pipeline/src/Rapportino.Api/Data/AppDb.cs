@@ -36,6 +36,21 @@ public sealed class Session
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
+/// <summary>Someone the electrician works for. Only his own account sees it.</summary>
+public sealed class Client
+{
+    /// <summary>Made by the phone, so a client can be added without signal.</summary>
+    public Guid Id { get; set; }
+    public Guid ElectricianId { get; set; }
+    public Electrician? Electrician { get; set; }
+
+    public required string Name { get; set; }
+    public string? Address { get; set; }
+    public string? Phone { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
 public enum NoteStatus
 {
     /// <summary>Audio is on the server, no transcript yet.</summary>
@@ -56,7 +71,11 @@ public sealed class VoiceNote
     public Guid ElectricianId { get; set; }
     public Electrician? Electrician { get; set; }
 
-    /// <summary>The phone's file name (note-&lt;millis&gt;.m4a). Makes uploads safe to retry.</summary>
+    /// <summary>Chosen before recording. Null for notes from before there was a client list.</summary>
+    public Guid? ClientId { get; set; }
+    public Client? Client { get; set; }
+
+    /// <summary>The phone's file name (note-&lt;millis&gt;_&lt;client&gt;.m4a). Makes uploads safe to retry.</summary>
     public required string ClientRef { get; set; }
 
     public DateTimeOffset ReceivedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -82,6 +101,7 @@ public sealed class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
 {
     public DbSet<Electrician> Electricians => Set<Electrician>();
     public DbSet<Session> Sessions => Set<Session>();
+    public DbSet<Client> Clients => Set<Client>();
     public DbSet<VoiceNote> VoiceNotes => Set<VoiceNote>();
 
     protected override void OnModelCreating(ModelBuilder b)
@@ -99,8 +119,15 @@ public sealed class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
             e.HasIndex(x => x.TokenHash).IsUnique();
         });
 
+        b.Entity<Client>(e =>
+        {
+            e.ToTable("clients");
+            e.Property(x => x.Id).ValueGeneratedNever();
+        });
+
         b.Entity<VoiceNote>(e =>
         {
+            e.HasOne(x => x.Client).WithMany().OnDelete(DeleteBehavior.Restrict);
             e.ToTable("voice_notes");
             e.Property(x => x.Status).HasConversion<string>();
             e.Property(x => x.ExtractionJson).HasColumnType("jsonb");

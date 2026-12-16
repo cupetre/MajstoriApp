@@ -29,8 +29,8 @@ Four tabs only: Денес · Клиенти · Распоред · Понуди
 
 ## Decided 16 Dec 2026 (Hristijan)
 - **Accounts:** register with full name, phone, email, password and occupation; log in with phone or email + password. Built.
-- **Client first, then record:** the record button opens his client list (most recent first, "+ New client" on top). He taps a client and talks, so each recording belongs to one client. Several clients in a day = several short recordings, and one report for the day covers them all.
-- **Clients:** typed once (only the name is required), then picked. Every job, hour and material links to the client: account → clients → jobs → hours and materials. Nobody sees another account's clients.
+- **Client first, then record:** the record button opens his client list (most recent first, "+ New client" on top). He taps a client and talks, so each recording belongs to one client. Several clients in a day = several short recordings, and one report for the day covers them all. Built, except the one report per day: that is next.
+- **Clients:** typed once (only the name is required), then picked. Every job, hour and material links to the client: account → clients → jobs → hours and materials. Nobody sees another account's clients. Built.
 - This replaces "talk about the whole day in one go" and removes the "which customer?" question. Watch whether people with many small jobs mind making several recordings.
 
 ## UX principles

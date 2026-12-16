@@ -56,13 +56,18 @@ data class DailyReport(
 
 data class WorkDay(val date: LocalDate, val workers: List<String>, val hours: Double)
 
+/** A client, with the totals from the confirmed reports. Only the name is always known. */
 data class CustomerFile(
     val id: String,
     val name: String,
-    val address: String,
+    val address: String?,
     val phone: String?,
     val days: List<WorkDay>,
     val materials: List<Material>,
+    /** Epoch millis of the last recording, or of when the client was added. */
+    val lastUsedAt: Long = 0,
+    /** False until the server has the latest details. */
+    val synced: Boolean = true,
 ) {
     val totalHours: Double get() = days.sumOf { it.hours }
     val workerCount: Int get() = days.flatMap { it.workers }.distinct().size

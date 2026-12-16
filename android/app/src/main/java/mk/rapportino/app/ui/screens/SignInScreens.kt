@@ -209,12 +209,13 @@ private fun Form(title: String, content: @Composable ColumnScope.() -> Unit) {
     }
 }
 
+/** [autofill] is only for the user's own details; leave it out for anyone else's. */
 @Composable
-private fun Field(
+fun Field(
     label: String,
     value: String,
     onChange: (String) -> Unit,
-    autofill: ContentType,
+    autofill: ContentType? = null,
     keyboard: KeyboardType = KeyboardType.Text,
     capitalization: KeyboardCapitalization = KeyboardCapitalization.None,
     hint: String? = null,
@@ -228,7 +229,7 @@ private fun Field(
         OutlinedTextField(
             value = value,
             onValueChange = onChange,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).semantics { contentType = autofill },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).semantics { autofill?.let { contentType = it } },
             singleLine = true,
             isError = error != null,
             textStyle = MaterialTheme.typography.bodyLarge,
@@ -326,6 +327,7 @@ private fun ErrorText(code: String?) {
         "too_many_attempts" -> stringResource(R.string.error_too_many_attempts)
         "login_missing" -> stringResource(R.string.error_login_missing)
         "name_invalid" -> stringResource(R.string.error_name)
+        "client_name_missing" -> stringResource(R.string.error_client_name)
         "phone_missing" -> stringResource(R.string.error_phone_missing)
         "phone_invalid" -> stringResource(R.string.error_phone)
         "phone_taken" -> stringResource(R.string.error_phone_taken)

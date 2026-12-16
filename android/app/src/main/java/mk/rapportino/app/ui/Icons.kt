@@ -21,6 +21,7 @@ object AppIcons {
     )
     val Document = stroke("document", "M6 3h9l4 4v14H6z", "M14 3v5h5M9 13h7M9 17h5")
     val Mic = stroke("mic", "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1 -6 0V6a3 3 0 0 1 3 -3z", "M5 11a7 7 0 0 0 14 0", "M12 18v3")
+    val Plus = stroke("plus", "M12 5v14M5 12h14", width = 2.8f)
     val Check = stroke("check", "M5 12l5 5 9-10", width = 2.8f)
     val ReportDone = stroke("report-done", "M6 3h9l4 4v14H6z", "M9 13l2 2 4-4")
     val ChevronRight = stroke("chevron-right", "M9 6l6 6-6 6", width = 2.4f)

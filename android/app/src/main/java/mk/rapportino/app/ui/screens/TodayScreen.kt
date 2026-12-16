@@ -121,7 +121,7 @@ fun TodayScreen(
                 JobRow(
                     time = null,
                     title = job.customer,
-                    subtitle = "${job.location.orEmpty()} · ${hoursText(job.workers.sumOf { it.hours ?: 0.0 })}",
+                    subtitle = listOfNotNull(job.location, hoursText(job.workers.sumOf { it.hours ?: 0.0 })).joinToString(" · "),
                     onClick = { onOpenCustomer(job.customerId) },
                 )
             }

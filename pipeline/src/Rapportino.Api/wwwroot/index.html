@@ -61,6 +61,7 @@
 
 <template id="detail-tpl">
   <div class="error" data-f="error" hidden></div>
+  <p data-f="client" style="margin:0 0 14px"></p>
   <section>
     <h2>1 · Listen and transcribe</h2>
     <div data-f="audio-row"></div>
@@ -123,7 +124,7 @@ async function loadList() {
     const b = document.createElement("button");
     b.className = n.id === selected ? "sel" : "";
     b.innerHTML = `<div class="who"></div><div class="when"></div>`;
-    b.querySelector(".who").textContent = n.electrician;
+    b.querySelector(".who").textContent = n.client ? `${n.electrician} → ${n.client}` : n.electrician;
     b.querySelector(".when").textContent = fmt(n.receivedAt);
     const pill = document.createElement("span");
     pill.className = "pill " + (n.error ? "err" : n.status);
@@ -144,6 +145,9 @@ async function openNote(id) {
   const locked = n.status === "Approved" || n.status === "Confirmed";
 
   if (n.error) { f("error").hidden = false; f("error").textContent = "Automatic step failed: " + n.error; a("retry").hidden = false; }
+  f("client").textContent = n.client
+    ? `Client: ${[n.client.name, n.client.address, n.client.phone].filter(Boolean).join(" · ")}. He picked this client himself, so the report always goes under this name.`
+    : "No client picked (an older recording): the customer comes from what he said.";
   view.getElementById("transcript").value = n.transcript || "";
   view.getElementById("json").value = n.extractionJson || "";
   f("report").textContent = n.reportText || "No data yet.";
@@ -187,8 +191,8 @@ async function openNote(id) {
   a("template").onclick = () => {
     document.getElementById("json").value = JSON.stringify({
       schema_version: 1, electrician: n.electrician, date: n.receivedAt.slice(0, 10),
-      jobs: [{ customer: null, location: null, workers: [{ name: n.electrician, hours: null }], materials: [], notes: null }],
-      missing_fields: ["jobs[0].customer", "jobs[0].workers[0].hours"],
+      jobs: [{ customer: n.client?.name ?? null, location: n.client?.address ?? null, workers: [{ name: n.electrician, hours: null }], materials: [], notes: null }],
+      missing_fields: [...(n.client ? [] : ["jobs[0].customer"]), "jobs[0].workers[0].hours"],
     }, null, 2);
   };
 

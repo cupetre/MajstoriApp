@@ -11,7 +11,7 @@ namespace Rapportino.Api;
 public sealed record PhoneQuestion(string Path, string Text, IReadOnlyList<int> Options);
 
 public sealed record PhoneReport(
-    Guid Id, DateOnly? Date, string ReadyAt, bool Confirmed,
+    Guid Id, Guid? ClientId, DateOnly? Date, string ReadyAt, bool Confirmed,
     IReadOnlyList<Job> Jobs, PhoneQuestion? Question, string ReportText)
 {
     public static PhoneReport From(VoiceNote note, ReportRenderer renderer)
@@ -20,7 +20,7 @@ public sealed record PhoneReport(
         var path = ExtractionAnswer.CurrentPath(e);
         var question = path is null ? null : new PhoneQuestion(path, FollowUpQuestion.ForPath(e, path)!, ExtractionAnswer.Options(e, path));
         var readyAt = Skopje.Local(note.ApprovedAt ?? note.ReceivedAt).ToString("HH:mm");
-        return new PhoneReport(note.Id, e.Date, readyAt, note.Status == NoteStatus.Confirmed, e.Jobs, question, renderer.Render(e));
+        return new PhoneReport(note.Id, note.ClientId, e.Date, readyAt, note.Status == NoteStatus.Confirmed, e.Jobs, question, renderer.Render(e));
     }
 }
 
@@ -29,10 +29,12 @@ public sealed record AnswerRequest(string Value, string? Path = null);
 
 // ---- What the review page receives ----
 
-public sealed record NoteSummary(Guid Id, string Electrician, DateTimeOffset ReceivedAt, NoteStatus Status, bool HasAudio, string? Error);
+public sealed record NoteClient(string Name, string? Address, string? Phone);
+
+public sealed record NoteSummary(Guid Id, string Electrician, string? Client, DateTimeOffset ReceivedAt, NoteStatus Status, bool HasAudio, string? Error);
 
 public sealed record NoteDetail(
-    Guid Id, string Electrician, DateTimeOffset ReceivedAt, NoteStatus Status, bool HasAudio, string? Error,
+    Guid Id, string Electrician, NoteClient? Client, DateTimeOffset ReceivedAt, NoteStatus Status, bool HasAudio, string? Error,
     string? Transcript, string? ExtractionJson, string? ReportText,
     bool TranscriberEnabled, bool ExtractorEnabled);
 
@@ -59,7 +61,16 @@ public static class Endpoints
             var existing = await db.VoiceNotes.FirstOrDefaultAsync(n => n.ElectricianId == me.Id && n.ClientRef == clientRef, ct);
             if (existing is not null) return Results.Ok(new { existing.Id, existing.Status });
 
-            var note = new VoiceNote { ElectricianId = me.Id, ClientRef = clientRef };
+            // Checked before the audio is stored. The phone sends its clients first, then the recordings.
+            Guid? clientId = null;
+            if (form["clientId"].ToString() is { Length: > 0 } sent)
+            {
+                if (!Guid.TryParse(sent, out var chosen) || !await db.Clients.AnyAsync(c => c.Id == chosen && c.ElectricianId == me.Id, ct))
+                    return Results.Conflict(new { error = "client_unknown" });
+                clientId = chosen;
+            }
+
+            var note = new VoiceNote { ElectricianId = me.Id, ClientId = clientId, ClientRef = clientRef };
             await using (var stream = audio.OpenReadStream()) note.AudioPath = await store.Save(note.Id, stream, ct);
             db.VoiceNotes.Add(note);
             await db.SaveChangesAsync(ct);
@@ -121,12 +132,12 @@ public static class Endpoints
         admin.MapGet("/notes", async (AppDb db, CancellationToken ct) =>
             await db.VoiceNotes.AsNoTracking()
                 .OrderByDescending(n => n.ReceivedAt).Take(100)
-                .Select(n => new NoteSummary(n.Id, n.Electrician!.Name, n.ReceivedAt, n.Status, n.AudioPath != null, n.Error))
+                .Select(n => new NoteSummary(n.Id, n.Electrician!.Name, n.Client!.Name, n.ReceivedAt, n.Status, n.AudioPath != null, n.Error))
                 .ToListAsync(ct));
 
         admin.MapGet("/notes/{id:guid}", async (Guid id, AppDb db, ReportRenderer renderer, ITranscriber t, IExtractor x, CancellationToken ct) =>
         {
-            var n = await db.VoiceNotes.AsNoTracking().Include(v => v.Electrician).FirstOrDefaultAsync(v => v.Id == id, ct);
+            var n = await db.VoiceNotes.AsNoTracking().Include(v => v.Electrician).Include(v => v.Client).FirstOrDefaultAsync(v => v.Id == id, ct);
             if (n is null) return Results.NotFound();
             string? report = null;
             if (n.ExtractionJson is not null)
@@ -134,7 +145,7 @@ public static class Endpoints
                 try { report = renderer.Render(ExtractionJson.Parse(n.ExtractionJson)); }
                 catch (JsonException ex) { report = $"(cannot render: {ex.Message})"; }
             }
-            return Results.Ok(new NoteDetail(n.Id, n.Electrician!.Name, n.ReceivedAt, n.Status, n.AudioPath != null, n.Error,
+            return Results.Ok(new NoteDetail(n.Id, n.Electrician!.Name, n.Client is { } c ? new NoteClient(c.Name, c.Address, c.Phone) : null, n.ReceivedAt, n.Status, n.AudioPath != null, n.Error,
                 n.Transcript, n.ExtractionJson is null ? null : Pretty(n.ExtractionJson), report, t.Enabled, x.Enabled));
         });
 

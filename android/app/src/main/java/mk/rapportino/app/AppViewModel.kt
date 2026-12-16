@@ -5,15 +5,18 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkManager
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import mk.rapportino.app.data.Account
 import mk.rapportino.app.data.Api
 import mk.rapportino.app.data.ApiRejected
 import mk.rapportino.app.data.CustomerFile
+import mk.rapportino.app.data.CustomerStore
 import mk.rapportino.app.data.DailyReport
 import mk.rapportino.app.data.SampleData
 import mk.rapportino.app.data.ScheduleItem
@@ -23,6 +26,7 @@ import mk.rapportino.app.recording.Outbox
 import mk.rapportino.app.recording.UploadWorker
 import java.io.File
 import java.io.IOException
+import java.util.UUID
 
 enum class Answering { Idle, Sending, Failed }
 
@@ -32,7 +36,7 @@ data class SignIn(val working: Boolean = false, val error: String? = null)
 /**
  * App state. With a server set in the build (debug builds), people log in, voice notes are uploaded
  * and the report comes from the server; without one, everything is sample data and there is no log in.
- * Customers and the schedule are sample data either way for now.
+ * The schedule and documents are sample data either way for now.
  */
 class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     private val sessions = SessionStore(app)
@@ -60,7 +64,14 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     private val _pending = MutableStateFlow(outbox.pending())
     val pending: StateFlow<List<File>> = _pending.asStateFlow()
 
-    val customers: List<CustomerFile> = SampleData.customers
+    /** The logged-in account's own clients, kept on the phone. Null for sample data. */
+    private val store: CustomerStore? get() = session?.let { CustomerStore.of(app.filesDir, it.account.id) }
+
+    private val _customers = MutableStateFlow(if (hasServer) store?.all().orEmpty() else SampleData.customers)
+
+    /** The client used last comes first. */
+    val customers: StateFlow<List<CustomerFile>> = _customers.asStateFlow()
+
     val schedule: List<ScheduleItem> = SampleData.schedule
 
     init {
@@ -75,7 +86,34 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun customer(id: String?): CustomerFile? = customers.firstOrNull { it.id == id }
+    fun customer(id: String?): CustomerFile? = _customers.value.firstOrNull { it.id == id }
+
+    /** Works without signal; the server gets it with the next upload. Returns the new client's id. */
+    fun addCustomer(name: String, address: String, phone: String): String {
+        val store = store
+        if (store == null) {
+            val c = CustomerFile(UUID.randomUUID().toString(), name.trim(), address.trim().ifEmpty { null }, phone.trim().ifEmpty { null }, emptyList(), emptyList())
+            _customers.update { listOf(c) + it }
+            return c.id
+        }
+        val c = store.add(name, address, phone)
+        _customers.value = store.all()
+        sendPending()
+        return c.id
+    }
+
+    fun editCustomer(id: String, name: String, address: String, phone: String) {
+        val store = store
+        if (store == null) {
+            _customers.update { all ->
+                all.map { if (it.id == id) it.copy(name = name.trim(), address = address.trim().ifEmpty { null }, phone = phone.trim().ifEmpty { null }) else it }
+            }
+            return
+        }
+        store.edit(id, name, address, phone)
+        _customers.value = store.all()
+        sendPending()
+    }
 
     fun logIn(login: String, password: String) = enter { it.logIn(login, password) }
 
@@ -94,6 +132,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
                 val s = call(open)
                 sessions.save(s)
                 session = s
+                _customers.value = store?.all().orEmpty()
                 _account.value = s.account
                 sendPending()
                 SignIn()
@@ -124,6 +163,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         session = null
         _account.value = null
         _report.value = null
+        _customers.value = emptyList()
         _answering.value = Answering.Idle
         _pending.value = emptyList()
     }
@@ -135,11 +175,40 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private fun sendPending() {
         _pending.value = outbox.pending()
-        if (session != null && _pending.value.isNotEmpty()) UploadWorker.enqueue(app)
+        if (_pending.value.isNotEmpty() || store?.unsent().orEmpty().isNotEmpty()) {
+            if (session != null) UploadWorker.enqueue(app)
+        }
     }
 
-    /** Fetches the newest checked report. Keeps what is shown if the server can't be reached. */
+    /** Fetches the newest checked report and the clients. Keeps what is shown if the server can't be reached. */
     fun refresh() {
+        refreshReport()
+        refreshCustomers()
+    }
+
+    private fun refreshCustomers() {
+        val api = api ?: return
+        val store = store ?: return
+        val used = session
+        viewModelScope.launch {
+            try {
+                val latest = api.customers()
+                val all = withContext(Dispatchers.IO) {
+                    store.merge(latest)
+                    store.all()
+                }
+                if (used == session) {
+                    _customers.value = all
+                    sendPending()
+                }
+            } catch (e: IOException) {
+                Log.i(TAG, "Clients not refreshed: ${e.message}")
+                leaveIfLoggedOut(e, used)
+            }
+        }
+    }
+
+    private fun refreshReport() {
         val api = api ?: return
         val used = session
         viewModelScope.launch {
@@ -175,7 +244,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
                 Log.w(TAG, "Answer not saved: ${e.message}")
                 leaveIfLoggedOut(e, used)
                 if (e is ApiRejected && e.code == 409) {
-                    refresh() // this question was already answered
+                    refreshReport() // this question was already answered
                     Answering.Idle
                 } else {
                     Answering.Failed
@@ -193,7 +262,10 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 val updated = api.confirm(id)
-                if (used == session) _report.value = updated
+                if (used == session) {
+                    _report.value = updated
+                    refreshCustomers() // its hours and material now count for the client
+                }
             } catch (e: IOException) {
                 Log.w(TAG, "Confirmation not sent: ${e.message}")
                 leaveIfLoggedOut(e, used)
@@ -201,7 +273,13 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun onRecordingSaved() = sendPending()
+    fun onRecordingSaved(customerId: String) {
+        store?.let {
+            it.used(customerId)
+            _customers.value = it.all()
+        }
+        sendPending()
+    }
 
     private companion object {
         const val TAG = "Rapportino"

@@ -9,7 +9,9 @@ import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.time.Instant
 import java.time.LocalDate
+import java.time.OffsetDateTime
 import java.util.Locale
 import java.util.UUID
 
@@ -43,15 +45,30 @@ class Api(private val baseUrl: String, private val token: String? = null) {
     }
 
     /** Sends one voice note. Safe to repeat: the server knows the file by its name. */
-    suspend fun upload(file: File) = withContext(Dispatchers.IO) {
+    suspend fun upload(file: File, customerId: String?) = withContext(Dispatchers.IO) {
         val boundary = "----rapportino" + UUID.randomUUID()
         request("POST", "/api/notes", "multipart/form-data; boundary=$boundary") { out ->
+            if (customerId != null) {
+                out.write("--$boundary\r\nContent-Disposition: form-data; name=\"clientId\"\r\n\r\n$customerId\r\n".toByteArray())
+            }
             out.write("--$boundary\r\n".toByteArray())
             out.write("Content-Disposition: form-data; name=\"audio\"; filename=\"${file.name}\"\r\n".toByteArray())
             out.write("Content-Type: audio/mp4\r\n\r\n".toByteArray())
             file.inputStream().use { it.copyTo(out) }
             out.write("\r\n--$boundary--\r\n".toByteArray())
         }
+        Unit
+    }
+
+    /** All clients of this account, with the totals from the confirmed reports. */
+    suspend fun customers(): List<CustomerFile> = withContext(Dispatchers.IO) {
+        parseCustomers(JSONArray(request("GET", "/api/clients")!!))
+    }
+
+    /** Adds a client or changes its details. Safe to repeat: the phone makes the id. */
+    suspend fun putCustomer(c: CustomerFile) = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("name", c.name).put("address", c.address ?: JSONObject.NULL).put("phone", c.phone ?: JSONObject.NULL)
+        request("PUT", "/api/clients/${c.id}", "application/json") { it.write(body.toString().toByteArray()) }
         Unit
     }
 
@@ -81,7 +98,7 @@ class Api(private val baseUrl: String, private val token: String? = null) {
             conn.readTimeout = 60_000
             if (token != null) conn.setRequestProperty("Authorization", "Bearer $token")
             conn.setRequestProperty("Accept", "application/json")
-            if (method == "POST") {
+            if (method != "GET") {
                 conn.doOutput = true
                 contentType?.let { conn.setRequestProperty("Content-Type", it) }
                 if (write != null) {
@@ -126,11 +143,38 @@ class Api(private val baseUrl: String, private val token: String? = null) {
 
         private val questionPath = Regex("""^jobs\[(\d+)\](?:\.materials\[(\d+)\])?""")
 
+        fun parseCustomers(list: JSONArray): List<CustomerFile> = list.objects().map { c ->
+            CustomerFile(
+                id = c.getString("id"),
+                name = c.getString("name"),
+                address = c.str("address"),
+                phone = c.str("phone"),
+                days = c.getJSONArray("days").objects().map { d ->
+                    val workers = d.getJSONArray("workers")
+                    WorkDay(LocalDate.parse(d.getString("date")), List(workers.length()) { workers.getString(it) }, d.getDouble("hours"))
+                },
+                materials = c.getJSONArray("materials").objects().map { Material(it.str("item") ?: "?", it.num("qty"), it.str("unit")) },
+                lastUsedAt = OffsetDateTime.parse(c.getString("lastUsedAt")).toInstant().toEpochMilli(),
+                synced = c.optBoolean("synced", true),
+            )
+        }
+
+        /** The same JSON as the server's, plus whether it was sent: that is how the phone keeps its list. */
+        fun toJson(c: CustomerFile): JSONObject = JSONObject()
+            .put("id", c.id).put("name", c.name)
+            .put("address", c.address ?: JSONObject.NULL).put("phone", c.phone ?: JSONObject.NULL)
+            .put("lastUsedAt", Instant.ofEpochMilli(c.lastUsedAt).toString()).put("synced", c.synced)
+            .put("days", JSONArray(c.days.map { JSONObject().put("date", it.date.toString()).put("workers", JSONArray(it.workers)).put("hours", it.hours) }))
+            .put("materials", JSONArray(c.materials.map {
+                JSONObject().put("item", it.item).put("qty", it.qty ?: JSONObject.NULL).put("unit", it.unit ?: JSONObject.NULL)
+            }))
+
         fun parseReport(r: JSONObject): DailyReport {
+            val clientId = r.optString("clientId").takeIf { !r.isNull("clientId") && it.isNotEmpty() }
             val jobs = r.getJSONArray("jobs").objects().map { j ->
                 val customer = j.str("customer") ?: "?"
                 Job(
-                    customerId = customer.lowercase(Locale.ROOT),
+                    customerId = clientId ?: customer.lowercase(Locale.ROOT),
                     customer = customer,
                     location = j.str("location"),
                     notes = j.str("notes"),

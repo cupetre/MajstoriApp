@@ -15,10 +15,10 @@ class VoiceRecorder(private val context: Context, private val outbox: Outbox) {
 
     val isRecording: Boolean get() = recorder != null
 
-    /** Starts recording; returns false if the microphone could not be opened. */
-    fun start(): Boolean {
+    /** Starts recording for a client; returns false if the microphone could not be opened. */
+    fun start(customerId: String?): Boolean {
         if (recorder != null) return true
-        val target = outbox.newFile()
+        val target = outbox.newFile(customerId)
         val r = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else @Suppress("DEPRECATION") MediaRecorder()
         return try {
             r.setAudioSource(MediaRecorder.AudioSource.MIC)

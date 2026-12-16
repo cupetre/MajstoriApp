@@ -11,7 +11,8 @@ public interface IExtractor
     /// <summary>False when no Claude credentials are set: a person fills in the JSON on the review page.</summary>
     bool Enabled { get; }
 
-    Task<Extraction> Extract(string transcript, string electrician, DateOnly messageDate, CancellationToken ct);
+    /// <param name="client">The client he picked before recording, if any.</param>
+    Task<Extraction> Extract(string transcript, string electrician, string? client, DateOnly messageDate, CancellationToken ct);
 }
 
 /// <summary>
@@ -39,7 +40,7 @@ public sealed class ClaudeExtractor : IExtractor
 
     public bool Enabled => !string.IsNullOrWhiteSpace(ApiKey);
 
-    public async Task<Extraction> Extract(string transcript, string electrician, DateOnly messageDate, CancellationToken ct)
+    public async Task<Extraction> Extract(string transcript, string electrician, string? client, DateOnly messageDate, CancellationToken ct)
     {
         _client ??= new AnthropicClient { ApiKey = ApiKey };
 
@@ -64,6 +65,7 @@ public sealed class ClaudeExtractor : IExtractor
                     Content = $"""
                         Message date: {messageDate:yyyy-MM-dd} ({Format.Date(messageDate)})
                         Electrician (account owner): {electrician}
+                        Client chosen before recording: {client ?? "(none)"}
 
                         <transcript>
                         {transcript}
@@ -93,7 +95,8 @@ public sealed class ClaudeExtractor : IExtractor
         - Hours are decimals: "час и пол" = 1.5, "од 8 до 4" = 8.
         - Resolve "денеска" to the message date and "вчера" to the day before.
         - When the electrician says "јас" or speaks about his own work, he is a worker on that job under his own name.
-        - One job per customer or site. Workers and materials belong to the job they were mentioned with.
+        - If a client was chosen before recording, the whole message is about that client: write exactly one job, with that name as the customer, and never list the customer or location in missing_fields.
+        - Otherwise one job per customer or site. Workers and materials belong to the job they were mentioned with.
         - Normalise trade words and units as in the glossary. notes: short Macedonian, what was done and what is left for next time.
         - schema_version is always 1.
 

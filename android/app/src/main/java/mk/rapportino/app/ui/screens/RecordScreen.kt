@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -63,7 +64,7 @@ private const val BAR_COUNT = 28
 private const val MIN_RECORDING_MS = 3_000L
 
 @Composable
-fun RecordScreen(vm: AppViewModel, onDone: () -> Unit, onCancel: () -> Unit) {
+fun RecordScreen(vm: AppViewModel, customerId: String, onDone: () -> Unit, onCancel: () -> Unit) {
     val context = LocalContext.current
     var hasMic by remember {
         mutableStateOf(
@@ -71,6 +72,7 @@ fun RecordScreen(vm: AppViewModel, onDone: () -> Unit, onCancel: () -> Unit) {
         )
     }
     val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { hasMic = it }
+    val customer = remember(customerId) { vm.customer(customerId) }
     val recorder = remember { VoiceRecorder(context.applicationContext, vm.outbox) }
     var failed by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
@@ -82,7 +84,7 @@ fun RecordScreen(vm: AppViewModel, onDone: () -> Unit, onCancel: () -> Unit) {
 
     LaunchedEffect(hasMic) {
         if (!hasMic) return@LaunchedEffect
-        if (!recorder.start()) {
+        if (!recorder.start(customerId)) {
             failed = true
             return@LaunchedEffect
         }
@@ -120,12 +122,16 @@ fun RecordScreen(vm: AppViewModel, onDone: () -> Unit, onCancel: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(14.dp).background(if (recording) Palette.RecDot else Palette.NightMuted, CircleShape))
             Spacer(Modifier.width(10.dp))
-            Text(
-                stringResource(R.string.recording),
-                color = Palette.Paper,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.weight(1f),
-            )
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(stringResource(R.string.recording_for), color = Palette.NightMuted, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    customer?.name.orEmpty(),
+                    color = Palette.Paper,
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Text(clock(elapsedMs), color = Palette.Paper, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
         }
 
@@ -156,7 +162,7 @@ fun RecordScreen(vm: AppViewModel, onDone: () -> Unit, onCancel: () -> Unit) {
                 } else {
                     recording = false
                     if (recorder.finish() != null) {
-                        vm.onRecordingSaved()
+                        vm.onRecordingSaved(customerId)
                         onDone()
                     } else {
                         failed = true
@@ -220,7 +226,7 @@ private fun SayTheseCard() {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(stringResource(R.string.record_say_these), color = Palette.NightMuted, style = MaterialTheme.typography.labelMedium)
-        listOf(R.string.record_item_where, R.string.record_item_who, R.string.record_item_material, R.string.record_item_next)
+        listOf(R.string.record_item_what, R.string.record_item_who, R.string.record_item_material, R.string.record_item_next)
             .forEachIndexed { i, res ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(

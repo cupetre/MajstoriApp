@@ -68,19 +68,23 @@ public sealed class NoteProcessor(AppDb db, ITranscriber transcriber, IExtractor
         if (note.Status >= NoteStatus.Approved) throw new InvalidOperationException("This report was already sent to the phone.");
         var electrician = note.Electrician ?? await db.Electricians.FindAsync([note.ElectricianId], ct);
         var day = DateOnly.FromDateTime(Skopje.Local(note.ReceivedAt).DateTime);
-        var extraction = await extractor.Extract(note.Transcript, electrician!.Name, day, ct);
+        var extraction = await extractor.Extract(note.Transcript, electrician!.Name, (await ClientOf(note, ct))?.Name, day, ct);
         await SaveExtraction(note, extraction, ct);
     }
 
     public async Task SaveExtraction(VoiceNote note, Extraction extraction, CancellationToken ct)
     {
         if (note.Status >= NoteStatus.Approved) throw new InvalidOperationException("This report was already sent to the phone.");
+        if (await ClientOf(note, ct) is { } client) extraction = Clients.Apply(client, extraction);
         note.ExtractionJson = System.Text.Json.JsonSerializer.Serialize(extraction, ExtractionJson.Options);
         note.Status = NoteStatus.ReadyForReview;
         note.Error = null;
         note.Attempts = 0;
         await db.SaveChangesAsync(ct);
     }
+
+    private async Task<Client?> ClientOf(VoiceNote note, CancellationToken ct) =>
+        note.Client ?? (note.ClientId is { } id ? await db.Clients.FindAsync([id], ct) : null);
 
     /// <summary>One pass over notes the automatic steps can move forward. Returns how many moved.</summary>
     public async Task<int> RunPending(CancellationToken ct)

@@ -48,6 +48,7 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 app.MapGet("/health", () => Results.Ok("ok"));
 app.MapAccounts();
+app.MapClients();
 app.MapPhone();
 app.MapReview();
 

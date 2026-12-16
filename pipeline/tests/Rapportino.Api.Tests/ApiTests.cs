@@ -36,8 +36,14 @@ public sealed class FakeExtractor : IExtractor
     public bool Enabled { get; set; } = true;
     public Exception? Throw { get; set; }
 
-    public Task<Extraction> Extract(string transcript, string electrician, DateOnly messageDate, CancellationToken ct) =>
-        Throw is not null ? Task.FromException<Extraction>(Throw) : Task.FromResult(ApiFactory.Example());
+    /// <summary>The client Claude was told about in the last call.</summary>
+    public string? Client { get; private set; }
+
+    public Task<Extraction> Extract(string transcript, string electrician, string? client, DateOnly messageDate, CancellationToken ct)
+    {
+        Client = client;
+        return Throw is not null ? Task.FromException<Extraction>(Throw) : Task.FromResult(ApiFactory.Example());
+    }
 }
 
 /// <summary>Runs the API against a throwaway "rapportino_test" database in the dev Postgres container.</summary>

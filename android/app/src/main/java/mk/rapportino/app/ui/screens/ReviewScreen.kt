@@ -62,7 +62,7 @@ import java.util.Locale
 
 /** The morning read-back: what we understood, at most one question, then Correct / Fix. */
 @Composable
-fun ReviewScreen(vm: AppViewModel, onBack: () -> Unit, onFix: () -> Unit, onConfirmed: (customerId: String) -> Unit) {
+fun ReviewScreen(vm: AppViewModel, onBack: () -> Unit, onFix: (customerId: String?) -> Unit, onConfirmed: (customerId: String?) -> Unit) {
     val current by vm.report.collectAsStateWithLifecycle()
     val answering by vm.answering.collectAsStateWithLifecycle()
     val report = current ?: run {
@@ -104,12 +104,12 @@ fun ReviewScreen(vm: AppViewModel, onBack: () -> Unit, onFix: () -> Unit, onConf
         }
 
         BottomActions {
-            SecondaryButton(stringResource(R.string.review_fix), onFix, Modifier.weight(1f), icon = AppIcons.Mic)
+            SecondaryButton(stringResource(R.string.review_fix), { onFix(report.jobs.firstOrNull()?.customerId) }, Modifier.weight(1f), icon = AppIcons.Mic)
             PrimaryButton(
                 text = stringResource(R.string.review_correct),
                 onClick = {
                     vm.confirm()
-                    onConfirmed(report.jobs.first().customerId)
+                    onConfirmed(report.jobs.firstOrNull()?.customerId)
                 },
                 modifier = Modifier.weight(1.3f),
                 icon = AppIcons.Check,
