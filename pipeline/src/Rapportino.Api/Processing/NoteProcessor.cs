@@ -26,13 +26,15 @@ public sealed class AudioStore(IConfiguration config, IHostEnvironment env)
     /// Saves the change to the note first and deletes the file after, so a save that is refused
     /// (someone else changed the note) never leaves a note without its recording.
     /// </summary>
-    public static async Task SaveAndDelete(AppDb db, VoiceNote note, CancellationToken ct)
+    public static async Task SaveAndDelete(AppDb db, IReadOnlyList<VoiceNote> notes, CancellationToken ct)
     {
-        var path = note.AudioPath;
-        note.AudioPath = null;
+        var paths = notes.Select(n => n.AudioPath).OfType<string>().ToList();
+        foreach (var note in notes) note.AudioPath = null;
         await db.SaveChangesAsync(ct);
-        if (path is not null && File.Exists(path)) File.Delete(path);
+        foreach (var path in paths.Where(File.Exists)) File.Delete(path);
     }
+
+    public static Task SaveAndDelete(AppDb db, VoiceNote note, CancellationToken ct) => SaveAndDelete(db, [note], ct);
 }
 
 public static class Skopje
@@ -76,6 +78,14 @@ public sealed class NoteProcessor(AppDb db, ITranscriber transcriber, IExtractor
     {
         if (note.Status >= NoteStatus.Approved) throw new InvalidOperationException("This report was already sent to the phone.");
         if (await ClientOf(note, ct) is { } client) extraction = Clients.Apply(client, extraction);
+        // The account says who he is and the recording says which day, so neither is worth his one question.
+        extraction = extraction with
+        {
+            Electrician = extraction.Electrician ?? note.Electrician?.Name,
+            Date = extraction.Date ?? Days.RecordedOn(note),
+            MissingFields = extraction.MissingFields.Where(f => f is not ("electrician" or "date")).ToList(),
+        };
+        note.Day = extraction.Date;
         note.ExtractionJson = System.Text.Json.JsonSerializer.Serialize(extraction, ExtractionJson.Options);
         note.Status = NoteStatus.ReadyForReview;
         note.Error = null;

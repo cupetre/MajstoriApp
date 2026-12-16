@@ -53,29 +53,26 @@ import mk.rapportino.app.ui.PrimaryButton
 import mk.rapportino.app.ui.SecondaryButton
 import mk.rapportino.app.ui.SectionLabel
 import mk.rapportino.app.ui.ValueRow
+import mk.rapportino.app.ui.dayName
 import mk.rapportino.app.ui.hoursText
 import mk.rapportino.app.ui.qtyText
 import mk.rapportino.app.ui.theme.Palette
 import java.time.format.DateTimeFormatter
-import java.time.format.TextStyle
-import java.util.Locale
 
 /** The morning read-back: what we understood, at most one question, then Correct / Fix. */
 @Composable
-fun ReviewScreen(vm: AppViewModel, onBack: () -> Unit, onFix: (customerId: String?) -> Unit, onConfirmed: (customerId: String?) -> Unit) {
-    val current by vm.report.collectAsStateWithLifecycle()
+fun ReviewScreen(vm: AppViewModel, reportId: String, onBack: () -> Unit, onFix: (customerId: String?) -> Unit, onConfirmed: (customerId: String?) -> Unit) {
+    val reports by vm.reports.collectAsStateWithLifecycle()
     val answering by vm.answering.collectAsStateWithLifecycle()
-    val report = current ?: run {
+    val report = reports.firstOrNull { it.id == reportId } ?: run {
         LaunchedEffect(Unit) { onBack() }
         return
     }
-    val day = report.date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
-        .replaceFirstChar { it.titlecase(Locale.getDefault()) }
 
     Column(Modifier.fillMaxSize().imePadding()) {
         Box(Modifier.padding(start = 4.dp, top = 8.dp, bottom = 4.dp)) {
             BackHeader(
-                title = stringResource(R.string.review_title, day),
+                title = stringResource(R.string.review_title, dayName(report.date)),
                 subtitle = stringResource(
                     R.string.review_ready_at,
                     report.date.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")),
@@ -89,7 +86,7 @@ fun ReviewScreen(vm: AppViewModel, onBack: () -> Unit, onFix: (customerId: Strin
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            report.question?.let { QuestionCard(it, answering, vm::answer) }
+            report.question?.let { QuestionCard(it, answering, onAnswer = { value -> vm.answer(report, value) }) }
             report.jobs.forEachIndexed { i, job ->
                 val asked = report.question?.takeIf { it.jobIndex == i && it.materialIndex >= 0 }?.materialIndex
                 JobCard(number = i + 1, job = job, askedMaterial = asked)
@@ -104,12 +101,12 @@ fun ReviewScreen(vm: AppViewModel, onBack: () -> Unit, onFix: (customerId: Strin
         }
 
         BottomActions {
-            SecondaryButton(stringResource(R.string.review_fix), { onFix(report.jobs.firstOrNull()?.customerId) }, Modifier.weight(1f), icon = AppIcons.Mic)
+            SecondaryButton(stringResource(R.string.review_fix), { onFix(report.onlyCustomerId) }, Modifier.weight(1f), icon = AppIcons.Mic)
             PrimaryButton(
                 text = stringResource(R.string.review_correct),
                 onClick = {
-                    vm.confirm()
-                    onConfirmed(report.jobs.firstOrNull()?.customerId)
+                    vm.confirm(report)
+                    onConfirmed(report.onlyCustomerId)
                 },
                 modifier = Modifier.weight(1.3f),
                 icon = AppIcons.Check,

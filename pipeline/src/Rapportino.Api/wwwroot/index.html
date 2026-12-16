@@ -84,13 +84,15 @@
       <p class="note" data-f="extractor"></p>
     </section>
     <section>
-      <h2>3 · Report as the electrician sees it</h2>
+      <h2>3 · The day's report, as the electrician sees it</h2>
+      <p style="margin:0 0 6px"><strong data-f="day"></strong></p>
+      <ul data-f="day-notes" style="margin:0 0 12px; padding-left:18px"></ul>
       <pre data-f="report"></pre>
       <div class="row">
-        <button class="act primary" data-a="approve">Send to phone</button>
+        <button class="act primary" data-a="send">Send to phone</button>
         <button class="act" data-a="retry" hidden>Retry automatic steps</button>
       </div>
-      <p class="note">The first item in missing_fields becomes the one question on the phone.</p>
+      <p class="note">All recordings from one day go out as one report. The first item in missing_fields becomes the one question on the phone.</p>
     </section>
   </div>
 </template>
@@ -150,13 +152,31 @@ async function openNote(id) {
     : "No client picked (an older recording): the customer comes from what he said.";
   view.getElementById("transcript").value = n.transcript || "";
   view.getElementById("json").value = n.extractionJson || "";
-  f("report").textContent = n.reportText || "No data yet.";
+  f("report").textContent = n.day.reportText || "No data yet.";
+  const ready = n.day.notes.filter(x => x.status === "ReadyForReview");
+  const waiting = n.day.notes.filter(x => x.status === "Received" || x.status === "Transcribed");
+  const count = (k, what) => `${k} ${what}${k === 1 ? "" : "s"}`;
+  f("day").textContent = `${new Date(n.day.date + "T12:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} · ${count(n.day.notes.length, "recording")}`;
+  f("day-notes").replaceChildren(...n.day.notes.map(x => {
+    const li = document.createElement("li");
+    const pill = document.createElement("span");
+    pill.className = "pill " + x.status;
+    pill.textContent = { Received: "no transcript yet", Transcribed: "no draft yet", ReadyForReview: "ready to send", Approved: "sent", Confirmed: "confirmed" }[x.status];
+    if (x.id === id) li.append(Object.assign(document.createElement("strong"), { textContent: x.client || "no client" }));
+    else {
+      const link = Object.assign(document.createElement("a"), { href: "#", textContent: x.client || "no client" });
+      link.onclick = e => { e.preventDefault(); openNote(x.id); };
+      li.append(link);
+    }
+    li.append(pill);
+    return li;
+  }));
   f("transcriber").textContent = n.transcriberEnabled ? "Whisper is on: new notes are transcribed automatically." : "Whisper is not set up: transcribe by hand.";
   f("extractor").textContent = n.extractorEnabled ? "Claude is on: transcripts are drafted automatically." : "Claude is not set up (no ANTHROPIC_API_KEY): fill in the JSON by hand.";
   a("extract").disabled = !n.extractorEnabled || !n.transcript || locked;
-  a("approve").disabled = n.status !== "ReadyForReview";
+  a("send").disabled = !ready.length;
+  a("send").textContent = ready.length ? `Send the day to the phone (${count(ready.length, "recording")})` : "Nothing new to send for this day";
   for (const b of ["save-transcript", "save-json", "template", "discard"]) a(b).disabled = locked;
-  if (locked) a("approve").textContent = n.status === "Confirmed" ? "Confirmed by the electrician" : "Sent to phone";
 
   if (audioUrl) { URL.revokeObjectURL(audioUrl); audioUrl = null; }
   if (n.hasAudio) {
@@ -177,7 +197,10 @@ async function openNote(id) {
     n.hasAudio ? "Saving the transcript deletes the audio for good. Continue?" : null);
   a("extract").onclick = () => run(() => api("POST", `/admin/notes/${id}/extract`));
   a("save-json").onclick = () => run(() => api("PUT", `/admin/notes/${id}/extraction`, { text: document.getElementById("json").value }));
-  a("approve").onclick = () => run(() => api("POST", `/admin/notes/${id}/approve`), "Send this report to the electrician's phone?");
+  // Only what is on this page goes out: a draft that gets ready after it was opened is not sent unseen.
+  a("send").onclick = () => run(() => api("POST", "/admin/reports/send", { notes: ready.map(x => x.id) }),
+    (waiting.length ? `${count(waiting.length, "recording")} from this day ${waiting.length === 1 ? "is" : "are"} not ready and will be left out for now.\n\n` : "")
+    + `Did you read the whole report? Send it to ${n.electrician}'s phone?`);
   a("discard").onclick = async () => {
     if (!confirm("Delete this voice note and its audio for good?")) return;
     try {

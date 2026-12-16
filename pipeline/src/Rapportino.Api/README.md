@@ -5,7 +5,7 @@ ASP.NET Core (.NET 10) + PostgreSQL. The phone app sends voice notes here; a per
 ```
 phone  ──POST /api/notes──▶  Received ──Whisper or paste──▶  Transcribed ──Claude or by hand──▶  ReadyForReview
                              (audio kept)        audio deleted here                                  │ a person checks
-phone  ◀──GET /api/reports/latest──  Approved ◀──"Send to phone" on the review page────────────────┘
+phone  ◀──GET /api/reports─────────  Approved ◀──"Send the day" on the review page─────────────────┘
 phone  ──answer / confirm──▶  Confirmed
 ```
 
@@ -68,6 +68,13 @@ Any other service with the same `/v1/audio/transcriptions` shape works too (set 
 - Totals (days, hours, material) count only reports the electrician confirmed.
 - Recordings from before the client list have no client and work as they did.
 
+## One report per day
+- All recordings for the same work day make one report, one job per recording. The day is the date in the report ("вчера" counts), else the day it was recorded.
+- The review page shows the whole day and sends every checked draft of it together. Recordings that aren't ready are listed and left out.
+- The phone gets one question at a time across the day, and one "Correct" for all of it.
+- A recording sent later for the same day goes to the end of that report, and the day has to be confirmed again.
+- The phone lists every unconfirmed day (at most 7), and the newest day after it is confirmed.
+
 ## Endpoints
 | | Path | Who |
 |---|---|---|
@@ -78,10 +85,11 @@ Any other service with the same `/v1/audio/transcriptions` shape works too (set 
 | GET | `/api/clients` → clients, last used first, with days and materials | phone |
 | PUT | `/api/clients/{id}` `{ name, address?, phone? }` (adds or changes) | phone |
 | POST | `/api/notes` (multipart, field `audio`, optional `clientId`; 409 `client_unknown`) | phone, `Authorization: Bearer <token>` |
-| GET | `/api/reports/latest` (204 if none) | phone |
-| POST | `/api/reports/{id}/answer` `{ "path": "jobs[0].customer", "value": "2" }` | phone |
-| POST | `/api/reports/{id}/confirm` | phone |
-| GET/PUT/POST | `/admin/notes…` (list, detail, audio, transcript, extract, extraction, approve, retry) | review page, `X-Admin-Key` |
+| GET | `/api/reports` → one per day, newest first | phone |
+| POST | `/api/reports/{day}/answer` `{ "path": "jobs[0].customer", "value": "2" }` | phone |
+| POST | `/api/reports/{day}/confirm` `{ jobs? }` (409 if a job was added since) | phone |
+| GET/PUT/POST | `/admin/notes…` (list, detail, audio, transcript, extract, extraction, retry) | review page, `X-Admin-Key` |
+| POST | `/admin/reports/send` `{ notes: [ids] }` (checked drafts of one day) | review page |
 | DELETE | `/admin/notes/{id}` | review page (Discard) |
 | GET | `/admin/electricians` | review page |
 | POST | `/admin/electricians/{id}/reset-password` → new password, shown once | review page |
@@ -89,6 +97,6 @@ Any other service with the same `/v1/audio/transcriptions` shape works too (set 
 ## Not done yet
 - **HTTPS and a real host (Azure). Needed before any real person registers:** without it the password travels unencrypted.
 - Changing your own password, and resetting it by SMS or email.
-- **One report per day:** each recording still makes its own report, and the phone shows only the newest one.
+- Things to bring and planned work: a report only has room for work that was done.
 - Deleting or merging clients.
 - Answering the question by voice; PDF report; sending the report on Viber.

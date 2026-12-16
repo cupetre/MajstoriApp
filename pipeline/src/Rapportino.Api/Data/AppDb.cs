@@ -84,6 +84,9 @@ public sealed class VoiceNote
     /// <summary>Null once the audio is deleted (right after transcription).</summary>
     public string? AudioPath { get; set; }
 
+    /// <summary>The work day the report is for. Set with the draft; all of a day's notes make one report.</summary>
+    public DateOnly? Day { get; set; }
+
     public string? Transcript { get; set; }
     public string? ExtractionJson { get; set; }
 
@@ -133,6 +136,7 @@ public sealed class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
             e.Property(x => x.ExtractionJson).HasColumnType("jsonb");
             e.HasIndex(x => new { x.ElectricianId, x.ClientRef }).IsUnique();
             e.HasIndex(x => x.Status);
+            e.HasIndex(x => new { x.ElectricianId, x.Day });
             // Postgres' own row version: a save is refused if the row changed since it was read.
             e.Property<uint>("xmin").IsRowVersion();
         });

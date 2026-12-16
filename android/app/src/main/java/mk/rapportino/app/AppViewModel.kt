@@ -55,8 +55,10 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     /** The logged-in account's own outbox. */
     val outbox: Outbox get() = Outbox.of(app.filesDir, session?.account?.id)
 
-    private val _report = MutableStateFlow(if (hasServer) null else SampleData.report)
-    val report: StateFlow<DailyReport?> = _report.asStateFlow()
+    private val _reports = MutableStateFlow(if (hasServer) emptyList() else listOf(SampleData.report))
+
+    /** One per day, newest first. Usually just yesterday's. */
+    val reports: StateFlow<List<DailyReport>> = _reports.asStateFlow()
 
     private val _answering = MutableStateFlow(Answering.Idle)
     val answering: StateFlow<Answering> = _answering.asStateFlow()
@@ -162,7 +164,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         sessions.clear()
         session = null
         _account.value = null
-        _report.value = null
+        _reports.value = emptyList()
         _customers.value = emptyList()
         _answering.value = Answering.Idle
         _pending.value = emptyList()
@@ -180,9 +182,9 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Fetches the newest checked report and the clients. Keeps what is shown if the server can't be reached. */
+    /** Fetches the checked reports and the clients. Keeps what is shown if the server can't be reached. */
     fun refresh() {
-        refreshReport()
+        refreshReports()
         refreshCustomers()
     }
 
@@ -208,43 +210,43 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun refreshReport() {
+    private fun refreshReports() {
         val api = api ?: return
         val used = session
         viewModelScope.launch {
             try {
-                val latest = api.latestReport()
-                if (latest != null && used == session) _report.value = latest
+                val latest = api.reports()
+                if (used == session) _reports.value = latest
             } catch (e: IOException) {
-                Log.i(TAG, "Report not refreshed: ${e.message}")
+                Log.i(TAG, "Reports not refreshed: ${e.message}")
                 leaveIfLoggedOut(e, used)
             }
         }
     }
 
+    private fun show(updated: DailyReport) = _reports.update { all -> all.map { if (it.id == updated.id) updated else it } }
+
     /** The question stays on screen until the server has saved the answer. */
-    fun answer(value: String) {
-        val current = _report.value ?: return
-        val question = current.question ?: return
-        val id = current.id
+    fun answer(report: DailyReport, value: String) {
+        val question = report.question ?: return
         val api = api
         val used = session
-        if (api == null || id == null) {
-            value.toIntOrNull()?.let { qty -> _report.update { it?.answer(qty) } } // sample data
+        if (api == null) {
+            value.toIntOrNull()?.let { show(report.answer(it)) } // sample data
             return
         }
         if (_answering.value == Answering.Sending) return
         _answering.value = Answering.Sending
         viewModelScope.launch {
             val result = try {
-                val updated = api.answer(id, question.path, value)
-                if (used == session) _report.value = updated
+                val updated = api.answer(report.id, question.path, value)
+                if (used == session) show(updated)
                 Answering.Idle
             } catch (e: IOException) {
                 Log.w(TAG, "Answer not saved: ${e.message}")
                 leaveIfLoggedOut(e, used)
                 if (e is ApiRejected && e.code == 409) {
-                    refreshReport() // this question was already answered
+                    refreshReports() // this question was already answered
                     Answering.Idle
                 } else {
                     Answering.Failed
@@ -254,21 +256,22 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun confirm() {
-        _report.update { it?.copy(confirmed = true) }
-        val id = _report.value?.id ?: return
+    fun confirm(report: DailyReport) {
+        show(report.copy(confirmed = true))
         val api = api ?: return
         val used = session
         viewModelScope.launch {
             try {
-                val updated = api.confirm(id)
+                val updated = api.confirm(report.id, report.jobs.size)
                 if (used == session) {
-                    _report.value = updated
-                    refreshCustomers() // its hours and material now count for the client
+                    show(updated)
+                    refreshCustomers() // its hours and material now count for the clients
                 }
             } catch (e: IOException) {
                 Log.w(TAG, "Confirmation not sent: ${e.message}")
+                if (used == session) show(report) // not confirmed after all: the card asks again
                 leaveIfLoggedOut(e, used)
+                if (e is ApiRejected && e.code == 409) refreshReports() // a job was added meanwhile
             }
         }
     }

@@ -50,6 +50,7 @@ app.MapGet("/health", () => Results.Ok("ok"));
 app.MapAccounts();
 app.MapClients();
 app.MapPhone();
+app.MapReports();
 app.MapReview();
 
 app.Run();

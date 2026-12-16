@@ -130,8 +130,8 @@ class CustomerStoreTest {
 
     @Test fun `a report made for a chosen client opens that client`() {
         val report = """
-            {"id":"r1","clientId":"c1","date":"2026-12-15","readyAt":"07:12","confirmed":false,"question":null,
-             "jobs":[{"customer":"Петровски","location":null,"notes":null,"workers":[],"materials":[]}]}
+            {"id":"2026-12-15","date":"2026-12-15","readyAt":"07:12","confirmed":false,"question":null,
+             "jobs":[{"clientId":"c1","customer":"Петровски","location":null,"notes":null,"workers":[],"materials":[]}]}
         """.trimIndent()
         assertEquals("c1", Api.parseReport(JSONObject(report)).jobs.single().customerId)
     }

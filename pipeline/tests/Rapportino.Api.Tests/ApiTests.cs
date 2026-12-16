@@ -89,6 +89,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         return c;
     }
 
+    /// <summary>The reviewer sends these checked drafts as one day's report.</summary>
+    public Task<HttpResponseMessage> Send(params Guid[] notes) => Admin().PostAsJsonAsync("/admin/reports/send", new { notes });
+
+    /// <summary>The reports on the phone, newest day first.</summary>
+    public static async Task<JsonElement[]> Reports(HttpClient phone) =>
+        (await phone.GetFromJsonAsync<JsonElement>("/api/reports")).EnumerateArray().ToArray();
+
     private static int _lastPhone = 100_000;
 
     /// <summary>A logged-in phone of a newly registered electrician.</summary>
@@ -163,7 +170,7 @@ public class ApiTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await anon.PostAsync("/api/notes", Audio("note-1.m4a"))).StatusCode);
 
         anon.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "made-up");
-        Assert.Equal(HttpStatusCode.Unauthorized, (await anon.GetAsync("/api/reports/latest")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anon.GetAsync("/api/reports")).StatusCode);
     }
 
     [Fact]
@@ -188,22 +195,22 @@ public class ApiTests
         Assert.False(File.Exists(stored.AudioPath), "Audio must be deleted after transcription.");
 
         // Nothing reaches the phone until a person approves it.
-        Assert.Equal(HttpStatusCode.NoContent, (await phone.GetAsync("/api/reports/latest")).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await _f.Admin().PostAsync($"/admin/notes/{id}/approve", null)).StatusCode);
+        Assert.Empty(await ApiFactory.Reports(phone));
+        Assert.Equal(HttpStatusCode.NoContent, (await _f.Send(id)).StatusCode);
 
-        var report = await phone.GetFromJsonAsync<JsonElement>("/api/reports/latest");
-        Assert.Equal(id, report.GetProperty("id").GetGuid());
+        var report = (await ApiFactory.Reports(phone))[0];
+        Assert.Equal("2026-11-23", report.GetProperty("id").GetString());
         Assert.Equal("Петровски", report.GetProperty("jobs")[0].GetProperty("customer").GetString());
         var question = report.GetProperty("question");
         Assert.Equal("jobs[1].materials[1].qty", question.GetProperty("path").GetString());
         Assert.Contains("Марија", question.GetProperty("text").GetString());
         Assert.Equal(4, question.GetProperty("options").GetArrayLength());
 
-        var answered = await (await phone.PostAsJsonAsync($"/api/reports/{id}/answer", new { value = "2" })).Content.ReadFromJsonAsync<JsonElement>();
+        var answered = await (await phone.PostAsJsonAsync("/api/reports/2026-11-23/answer", new { value = "2" })).Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(JsonValueKind.Null, answered.GetProperty("question").ValueKind);
         Assert.Equal(2, answered.GetProperty("jobs")[1].GetProperty("materials")[1].GetProperty("qty").GetDecimal());
 
-        var confirmed = await (await phone.PostAsync($"/api/reports/{id}/confirm", null)).Content.ReadFromJsonAsync<JsonElement>();
+        var confirmed = await (await phone.PostAsync("/api/reports/2026-11-23/confirm", null)).Content.ReadFromJsonAsync<JsonElement>();
         Assert.True(confirmed.GetProperty("confirmed").GetBoolean());
         Assert.Equal(NoteStatus.Confirmed, (await _f.Note(id)).Status);
     }
@@ -220,15 +227,15 @@ public class ApiTests
              "missing_fields":["jobs[0].customer","jobs[0].location"]}
             """;
         (await _f.Admin().PutAsJsonAsync($"/admin/notes/{id}/extraction", new { text = json })).EnsureSuccessStatusCode();
-        await _f.Admin().PostAsync($"/admin/notes/{id}/approve", null);
+        await _f.Send(id);
 
         var answer = new { path = "jobs[0].customer", value = "Петревски" };
-        var first = await (await phone.PostAsJsonAsync($"/api/reports/{id}/answer", answer)).Content.ReadFromJsonAsync<JsonElement>();
+        var first = await (await phone.PostAsJsonAsync("/api/reports/2026-12-16/answer", answer)).Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("Петревски", first.GetProperty("jobs")[0].GetProperty("customer").GetString());
         Assert.Equal("jobs[0].location", first.GetProperty("question").GetProperty("path").GetString());
 
-        Assert.Equal(HttpStatusCode.Conflict, (await phone.PostAsJsonAsync($"/api/reports/{id}/answer", answer)).StatusCode);
-        var latest = await phone.GetFromJsonAsync<JsonElement>("/api/reports/latest");
+        Assert.Equal(HttpStatusCode.Conflict, (await phone.PostAsJsonAsync("/api/reports/2026-12-16/answer", answer)).StatusCode);
+        var latest = (await ApiFactory.Reports(phone))[0];
         Assert.Equal(JsonValueKind.Null, latest.GetProperty("jobs")[0].GetProperty("location").ValueKind);
     }
 
@@ -246,10 +253,10 @@ public class ApiTests
         var other = await _f.Phone("Драган");
         var id = await Upload(goran, "note-300.m4a");
         await _f.RunPending();
-        await _f.Admin().PostAsync($"/admin/notes/{id}/approve", null);
+        await _f.Send(id);
 
-        Assert.Equal(HttpStatusCode.NoContent, (await other.GetAsync("/api/reports/latest")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsync($"/api/reports/{id}/confirm", null)).StatusCode);
+        Assert.Empty(await ApiFactory.Reports(other));
+        Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsync("/api/reports/2026-11-23/confirm", null)).StatusCode);
     }
 
     [Fact]
@@ -262,7 +269,7 @@ public class ApiTests
 
         await _f.RunPending();
         Assert.Equal(NoteStatus.Received, (await _f.Note(id)).Status);
-        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsync($"/admin/notes/{id}/approve", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await _f.Send(id)).StatusCode);
 
         // Listening needs the audio; saving the transcript removes it.
         Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync($"/admin/notes/{id}/audio")).StatusCode);
@@ -278,7 +285,7 @@ public class ApiTests
 
         var detail = await admin.GetFromJsonAsync<JsonElement>($"/admin/notes/{id}");
         Assert.Equal("ReadyForReview", detail.GetProperty("status").GetString());
-        Assert.Contains("Петровски", detail.GetProperty("reportText").GetString());
+        Assert.Contains("Петровски", detail.GetProperty("day").GetProperty("reportText").GetString());
     }
 
     [Fact]
@@ -352,7 +359,7 @@ public class ApiTests
     {
         var id = await Upload(await _f.Phone(), "note-700.m4a");
         await _f.RunPending();
-        await _f.Admin().PostAsync($"/admin/notes/{id}/approve", null);
+        await _f.Send(id);
 
         Assert.Equal(HttpStatusCode.Conflict, (await _f.Admin().DeleteAsync($"/admin/notes/{id}")).StatusCode);
     }

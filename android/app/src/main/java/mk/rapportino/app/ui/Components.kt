@@ -35,6 +35,9 @@ import mk.rapportino.app.R
 import mk.rapportino.app.data.Format
 import mk.rapportino.app.data.Material
 import mk.rapportino.app.ui.theme.Palette
+import java.time.LocalDate
+import java.time.format.TextStyle
+import java.util.Locale
 
 @Composable
 fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
@@ -60,6 +63,12 @@ fun ValueRow(label: String, value: String, valueModifier: Modifier = Modifier) {
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Text(value, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, modifier = valueModifier)
     }
+}
+
+/** "Tuesday", capitalised because it starts a title. */
+fun dayName(date: LocalDate): String {
+    val locale = Locale.getDefault()
+    return date.dayOfWeek.getDisplayName(TextStyle.FULL, locale).replaceFirstChar { it.titlecase(locale) }
 }
 
 @Composable

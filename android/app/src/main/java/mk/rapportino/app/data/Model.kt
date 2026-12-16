@@ -30,16 +30,23 @@ data class FollowUpQuestion(
     val path: String = "",
 )
 
+/** One day's work: a job for each recording of that day, possibly for several clients. */
 data class DailyReport(
     val date: LocalDate,
     val readyAt: String,
     val jobs: List<Job>,
     val question: FollowUpQuestion?,
     val confirmed: Boolean = false,
-    /** The server's report id; null for sample data. */
-    val id: String? = null,
+    /** The day itself, "2026-12-16": there is one report per day. */
+    val id: String = date.toString(),
 ) {
     val totalHours: Double get() = jobs.sumOf { job -> job.workers.sumOf { it.hours ?: 0.0 } }
+
+    /** For a short summary: a client he recorded for twice is named once. */
+    val customerNames: List<String> get() = jobs.distinctBy { it.customerId }.map { it.customer }
+
+    /** The client whose page shows this report's result; null if it covers several. */
+    val onlyCustomerId: String? get() = jobs.map { it.customerId }.distinct().singleOrNull()
 
     /** Fills in the asked quantity and clears the question. */
     fun answer(qty: Int): DailyReport {

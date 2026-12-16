@@ -53,8 +53,9 @@ public class ClientTests
     {
         var saved = await _f.Admin().PutAsJsonAsync($"/admin/notes/{note}/extraction", new { text = json });
         Assert.True(saved.IsSuccessStatusCode, await saved.Content.ReadAsStringAsync());
-        (await _f.Admin().PostAsync($"/admin/notes/{note}/approve", null)).EnsureSuccessStatusCode();
-        if (confirm) (await phone.PostAsync($"/api/reports/{note}/confirm", null)).EnsureSuccessStatusCode();
+        (await _f.Send(note)).EnsureSuccessStatusCode();
+        var day = JsonDocument.Parse(json).RootElement.GetProperty("date").GetString();
+        if (confirm) (await phone.PostAsync($"/api/reports/{day}/confirm", null)).EnsureSuccessStatusCode();
     }
 
     private static string Day(string date, string workers, string materials = "") => $$"""
@@ -156,8 +157,8 @@ public class ClientTests
             """;
         await Finish(phone, note, heard, confirm: false);
 
-        var report = await phone.GetFromJsonAsync<JsonElement>("/api/reports/latest");
-        Assert.Equal(client, report.GetProperty("clientId").GetGuid());
+        var report = (await ApiFactory.Reports(phone))[0];
+        Assert.Equal(client, report.GetProperty("jobs")[0].GetProperty("clientId").GetGuid());
         Assert.Equal("Петровски Јован", report.GetProperty("jobs")[0].GetProperty("customer").GetString());
         Assert.Equal("Карпош 2", report.GetProperty("jobs")[0].GetProperty("location").GetString());
         // No "which customer?" and no "where?": the only question left is the one that matters.
@@ -175,7 +176,7 @@ public class ClientTests
              "missing_fields":["jobs[0].customer","jobs[0].location"]}
             """, confirm: false);
 
-        var report = await phone.GetFromJsonAsync<JsonElement>("/api/reports/latest");
+        var report = (await ApiFactory.Reports(phone))[0];
         Assert.Equal(JsonValueKind.Null, report.GetProperty("question").ValueKind);
         Assert.Equal(JsonValueKind.Null, report.GetProperty("jobs")[0].GetProperty("location").ValueKind);
     }
@@ -187,7 +188,7 @@ public class ClientTests
         var note = await Record(phone, "note-c5.m4a", await Add(phone, "Петровски", "Карпош 2"));
         await Finish(phone, note, Day("2026-12-16", """{"name":"Горан","hours":2}""").Replace("\"location\":null", "\"location\":\"викендичка, Маврово\""), confirm: false);
 
-        var report = await phone.GetFromJsonAsync<JsonElement>("/api/reports/latest");
+        var report = (await ApiFactory.Reports(phone))[0];
         Assert.Equal("викендичка, Маврово", report.GetProperty("jobs")[0].GetProperty("location").GetString());
     }
 

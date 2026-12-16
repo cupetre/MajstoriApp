@@ -146,6 +146,9 @@ namespace Rapportino.Api.Data.Migrations
                     b.Property<DateTimeOffset?>("ConfirmedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateOnly?>("Day")
+                        .HasColumnType("date");
+
                     b.Property<Guid>("ElectricianId")
                         .HasColumnType("uuid");
 
@@ -179,6 +182,8 @@ namespace Rapportino.Api.Data.Migrations
 
                     b.HasIndex("ElectricianId", "ClientRef")
                         .IsUnique();
+
+                    b.HasIndex("ElectricianId", "Day");
 
                     b.ToTable("voice_notes", (string)null);
                 });

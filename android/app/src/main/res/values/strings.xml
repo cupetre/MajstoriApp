@@ -68,14 +68,12 @@
     <string name="greeting_morning">Good morning, %1$s</string>
     <string name="greeting_day">Good afternoon, %1$s</string>
     <string name="greeting_evening">Good evening, %1$s</string>
-    <string name="report_ready">Yesterday\'s report is ready</string>
+    <string name="report_ready">%1$s\'s report is ready</string>
     <string name="report_question_waiting">1 question waiting for you</string>
-    <string name="report_confirmed">Report confirmed</string>
-    <string name="report_tap_to_open">Tap to open it</string>
+    <string name="report_confirmed">%1$s\'s report is confirmed</string>
     <string name="record_cta">Tap and talk</string>
     <string name="record_cta_hint">Pick the client, then say who worked, how many hours, what material</string>
     <string name="record_cta_a11y">Record today\'s voice note</string>
-    <string name="today_section">TODAY</string>
     <plurals name="outbox_waiting">
         <item quantity="one">%d voice note saved on this phone</item>
         <item quantity="other">%d voice notes saved on this phone</item>

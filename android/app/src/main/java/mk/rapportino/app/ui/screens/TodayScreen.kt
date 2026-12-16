@@ -48,7 +48,7 @@ import mk.rapportino.app.AppViewModel
 import mk.rapportino.app.R
 import mk.rapportino.app.data.Account
 import mk.rapportino.app.ui.AppIcons
-import mk.rapportino.app.ui.SectionLabel
+import mk.rapportino.app.ui.dayName
 import mk.rapportino.app.ui.hoursText
 import mk.rapportino.app.ui.theme.Palette
 import java.time.LocalDate
@@ -60,10 +60,9 @@ import java.time.format.FormatStyle
 fun TodayScreen(
     vm: AppViewModel,
     onRecord: () -> Unit,
-    onOpenReport: () -> Unit,
-    onOpenCustomer: (String) -> Unit,
+    onOpenReport: (String) -> Unit,
 ) {
-    val report by vm.report.collectAsStateWithLifecycle()
+    val reports by vm.reports.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
     val account by vm.account.collectAsStateWithLifecycle()
     var showAccount by remember { mutableStateOf(false) }
@@ -89,12 +88,17 @@ fun TodayScreen(
             }
         }
 
-        report?.let { r ->
+        // One per day. Older days stay until he has confirmed them, so none gets lost.
+        reports.forEach { r ->
             ReportCard(
-                title = stringResource(if (r.confirmed) R.string.report_confirmed else R.string.report_ready),
-                subtitle = if (r.question != null) stringResource(R.string.report_question_waiting) else stringResource(R.string.report_tap_to_open),
-                warn = r.question != null,
-                onClick = onOpenReport,
+                title = stringResource(if (r.confirmed) R.string.report_confirmed else R.string.report_ready, dayName(r.date)),
+                subtitle = if (r.question != null && !r.confirmed) {
+                    stringResource(R.string.report_question_waiting)
+                } else {
+                    "${r.customerNames.joinToString()} · ${hoursText(r.totalHours)}"
+                },
+                warn = r.question != null && !r.confirmed,
+                onClick = { onOpenReport(r.id) },
             )
         }
 
@@ -113,19 +117,6 @@ fun TodayScreen(
         }
 
         RecordButton(onRecord)
-
-        val jobs = report?.jobs.orEmpty()
-        if (jobs.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel(stringResource(R.string.today_section))
-            jobs.forEach { job ->
-                JobRow(
-                    time = null,
-                    title = job.customer,
-                    subtitle = listOfNotNull(job.location, hoursText(job.workers.sumOf { it.hours ?: 0.0 })).joinToString(" · "),
-                    onClick = { onOpenCustomer(job.customerId) },
-                )
-            }
-        }
     }
 }
 

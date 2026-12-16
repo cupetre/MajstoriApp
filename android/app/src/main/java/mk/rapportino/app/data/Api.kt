@@ -72,9 +72,9 @@ class Api(private val baseUrl: String, private val token: String? = null) {
         Unit
     }
 
-    /** The newest checked report, or null if there is none yet. */
-    suspend fun latestReport(): DailyReport? = withContext(Dispatchers.IO) {
-        request("GET", "/api/reports/latest")?.let { parseReport(JSONObject(it)) }
+    /** Every checked day he hasn't confirmed yet, newest first. The newest day stays after "Correct" too. */
+    suspend fun reports(): List<DailyReport> = withContext(Dispatchers.IO) {
+        parseReports(JSONArray(request("GET", "/api/reports")!!))
     }
 
     /** [path] names the question being answered, so a repeated answer can't land on the next question. */
@@ -82,8 +82,9 @@ class Api(private val baseUrl: String, private val token: String? = null) {
         parseReport(JSONObject(postJson("/api/reports/$reportId/answer", JSONObject().put("path", path).put("value", value))))
     }
 
-    suspend fun confirm(reportId: String): DailyReport = withContext(Dispatchers.IO) {
-        parseReport(JSONObject(request("POST", "/api/reports/$reportId/confirm")!!))
+    /** [jobs] is how many he saw: if another was added meanwhile, the server refuses with 409. */
+    suspend fun confirm(reportId: String, jobs: Int): DailyReport = withContext(Dispatchers.IO) {
+        parseReport(JSONObject(postJson("/api/reports/$reportId/confirm", JSONObject().put("jobs", jobs))))
     }
 
     private fun postJson(path: String, body: JSONObject): String =
@@ -169,12 +170,13 @@ class Api(private val baseUrl: String, private val token: String? = null) {
                 JSONObject().put("item", it.item).put("qty", it.qty ?: JSONObject.NULL).put("unit", it.unit ?: JSONObject.NULL)
             }))
 
+        fun parseReports(list: JSONArray): List<DailyReport> = list.objects().map(::parseReport)
+
         fun parseReport(r: JSONObject): DailyReport {
-            val clientId = r.optString("clientId").takeIf { !r.isNull("clientId") && it.isNotEmpty() }
             val jobs = r.getJSONArray("jobs").objects().map { j ->
                 val customer = j.str("customer") ?: "?"
                 Job(
-                    customerId = clientId ?: customer.lowercase(Locale.ROOT),
+                    customerId = j.str("clientId") ?: customer.lowercase(Locale.ROOT),
                     customer = customer,
                     location = j.str("location"),
                     notes = j.str("notes"),

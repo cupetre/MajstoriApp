@@ -45,7 +45,7 @@ object Routes {
     const val TODAY = "today"
     const val PICK = "pick"
     const val RECORD = "record/{id}"
-    const val REVIEW = "review"
+    const val REVIEW = "review/{id}"
     const val CUSTOMERS = "customers"
     const val CUSTOMER = "customer/{id}"
     const val CUSTOMER_EDIT = "customer/{id}/edit"
@@ -53,6 +53,7 @@ object Routes {
     const val SCHEDULE = "schedule"
     const val DOCUMENTS = "documents"
 
+    fun review(reportId: String) = "review/$reportId"
     fun record(customerId: String) = "record/$customerId"
     fun customer(id: String) = "customer/$id"
     fun editCustomer(id: String) = "customer/$id/edit"
@@ -108,8 +109,7 @@ private fun MainScreens(vm: AppViewModel) {
                 TodayScreen(
                     vm = vm,
                     onRecord = startRecording,
-                    onOpenReport = { nav.navigate(Routes.REVIEW) },
-                    onOpenCustomer = { if (vm.customer(it) != null) nav.navigate(Routes.customer(it)) },
+                    onOpenReport = { nav.navigate(Routes.review(it)) },
                 )
             }
             composable(Routes.PICK) {
@@ -157,13 +157,14 @@ private fun MainScreens(vm: AppViewModel) {
                     onCancel = { nav.popBackStack() },
                 )
             }
-            composable(Routes.REVIEW) {
+            composable(Routes.REVIEW) { backStack ->
                 ReviewScreen(
                     vm = vm,
+                    reportId = backStack.arguments?.getString("id").orEmpty(),
                     onBack = { nav.popBackStack() },
                     onFix = { id -> if (id != null && vm.customer(id) != null) nav.navigate(Routes.record(id)) else startRecording() },
                     onConfirmed = { id ->
-                        // Reports from before the client list have no client to open.
+                        // One client: show what it added up to. Several, or none from before the client list: back home.
                         if (id != null && vm.customer(id) != null) nav.navigate(Routes.customer(id)) { popUpTo(Routes.TODAY) }
                         else nav.popBackStack(Routes.TODAY, inclusive = false)
                     },

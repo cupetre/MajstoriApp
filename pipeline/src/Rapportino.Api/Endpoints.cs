@@ -6,27 +6,6 @@ using Rapportino.Pipeline;
 
 namespace Rapportino.Api;
 
-// ---- What the phone receives (camelCase JSON) ----
-
-public sealed record PhoneQuestion(string Path, string Text, IReadOnlyList<int> Options);
-
-public sealed record PhoneReport(
-    Guid Id, Guid? ClientId, DateOnly? Date, string ReadyAt, bool Confirmed,
-    IReadOnlyList<Job> Jobs, PhoneQuestion? Question, string ReportText)
-{
-    public static PhoneReport From(VoiceNote note, ReportRenderer renderer)
-    {
-        var e = ExtractionJson.Parse(note.ExtractionJson!);
-        var path = ExtractionAnswer.CurrentPath(e);
-        var question = path is null ? null : new PhoneQuestion(path, FollowUpQuestion.ForPath(e, path)!, ExtractionAnswer.Options(e, path));
-        var readyAt = Skopje.Local(note.ApprovedAt ?? note.ReceivedAt).ToString("HH:mm");
-        return new PhoneReport(note.Id, note.ClientId, e.Date, readyAt, note.Status == NoteStatus.Confirmed, e.Jobs, question, renderer.Render(e));
-    }
-}
-
-/// <summary>Path is the question the phone was showing, so a repeated answer never lands on the next question.</summary>
-public sealed record AnswerRequest(string Value, string? Path = null);
-
 // ---- What the review page receives ----
 
 public sealed record NoteClient(string Name, string? Address, string? Phone);
@@ -35,7 +14,7 @@ public sealed record NoteSummary(Guid Id, string Electrician, string? Client, Da
 
 public sealed record NoteDetail(
     Guid Id, string Electrician, NoteClient? Client, DateTimeOffset ReceivedAt, NoteStatus Status, bool HasAudio, string? Error,
-    string? Transcript, string? ExtractionJson, string? ReportText,
+    string? Transcript, string? ExtractionJson, ReviewDay Day,
     bool TranscriberEnabled, bool ExtractorEnabled);
 
 public sealed record TextRequest(string Text);
@@ -76,53 +55,6 @@ public static class Endpoints
             await db.SaveChangesAsync(ct);
             return Results.Accepted($"/api/notes/{note.Id}", new { note.Id, note.Status });
         }).DisableAntiforgery();
-
-        api.MapGet("/reports/latest", async (HttpContext http, AppDb db, ReportRenderer renderer, CancellationToken ct) =>
-        {
-            var me = http.CurrentElectrician();
-            var note = await db.VoiceNotes.AsNoTracking()
-                .Where(n => n.ElectricianId == me.Id && (n.Status == NoteStatus.Approved || n.Status == NoteStatus.Confirmed))
-                .OrderByDescending(n => n.ApprovedAt)
-                .FirstOrDefaultAsync(ct);
-            return note is null ? Results.NoContent() : Results.Ok(PhoneReport.From(note, renderer));
-        });
-
-        api.MapPost("/reports/{id:guid}/answer", async (Guid id, AnswerRequest body, HttpContext http, AppDb db, ReportRenderer renderer, CancellationToken ct) =>
-        {
-            var note = await OwnReport(http, db, id, ct);
-            if (note is null) return Results.NotFound();
-            var e = ExtractionJson.Parse(note.ExtractionJson!);
-            if (ExtractionAnswer.CurrentPath(e) is not { } path) return Results.Conflict("There is no open question.");
-            if (body.Path is { } asked && asked != path) return Results.Conflict("That question was already answered.");
-            try
-            {
-                e = ExtractionAnswer.Apply(e, path, body.Value);
-            }
-            catch (Exception ex) when (ex is ArgumentException or FormatException)
-            {
-                return Results.BadRequest(ex.Message);
-            }
-            note.ExtractionJson = JsonSerializer.Serialize(e, ExtractionJson.Options);
-            await db.SaveChangesAsync(ct);
-            return Results.Ok(PhoneReport.From(note, renderer));
-        });
-
-        api.MapPost("/reports/{id:guid}/confirm", async (Guid id, HttpContext http, AppDb db, ReportRenderer renderer, CancellationToken ct) =>
-        {
-            var note = await OwnReport(http, db, id, ct);
-            if (note is null) return Results.NotFound();
-            note.Status = NoteStatus.Confirmed;
-            note.ConfirmedAt ??= DateTimeOffset.UtcNow;
-            await db.SaveChangesAsync(ct);
-            return Results.Ok(PhoneReport.From(note, renderer));
-        });
-    }
-
-    private static Task<VoiceNote?> OwnReport(HttpContext http, AppDb db, Guid id, CancellationToken ct)
-    {
-        var me = http.CurrentElectrician();
-        return db.VoiceNotes.FirstOrDefaultAsync(n => n.Id == id && n.ElectricianId == me.Id &&
-            (n.Status == NoteStatus.Approved || n.Status == NoteStatus.Confirmed), ct);
     }
 
     public static void MapReview(this WebApplication app)
@@ -139,14 +71,8 @@ public static class Endpoints
         {
             var n = await db.VoiceNotes.AsNoTracking().Include(v => v.Electrician).Include(v => v.Client).FirstOrDefaultAsync(v => v.Id == id, ct);
             if (n is null) return Results.NotFound();
-            string? report = null;
-            if (n.ExtractionJson is not null)
-            {
-                try { report = renderer.Render(ExtractionJson.Parse(n.ExtractionJson)); }
-                catch (JsonException ex) { report = $"(cannot render: {ex.Message})"; }
-            }
             return Results.Ok(new NoteDetail(n.Id, n.Electrician!.Name, n.Client is { } c ? new NoteClient(c.Name, c.Address, c.Phone) : null, n.ReceivedAt, n.Status, n.AudioPath != null, n.Error,
-                n.Transcript, n.ExtractionJson is null ? null : Pretty(n.ExtractionJson), report, t.Enabled, x.Enabled));
+                n.Transcript, n.ExtractionJson is null ? null : Pretty(n.ExtractionJson), await Days.ForReview(db, n, renderer, ct), t.Enabled, x.Enabled));
         });
 
         admin.MapGet("/notes/{id:guid}/audio", async (Guid id, AppDb db, CancellationToken ct) =>
@@ -166,14 +92,7 @@ public static class Endpoints
         admin.MapPut("/notes/{id:guid}/extraction", (Guid id, TextRequest body, AppDb db, NoteProcessor p, CancellationToken ct) =>
             OnNote(db, id, ct, n => p.SaveExtraction(n, ExtractionJson.Parse(body.Text), ct)));
 
-        admin.MapPost("/notes/{id:guid}/approve", (Guid id, AppDb db, CancellationToken ct) =>
-            OnNote(db, id, ct, async n =>
-            {
-                if (n.Status != NoteStatus.ReadyForReview) throw new InvalidOperationException("Only a checked draft can be sent.");
-                n.Status = NoteStatus.Approved;
-                n.ApprovedAt = DateTimeOffset.UtcNow;
-                await AudioStore.SaveAndDelete(db, n, ct);
-            }));
+        admin.MapSendDay();
 
         admin.MapPost("/notes/{id:guid}/retry", (Guid id, AppDb db, CancellationToken ct) =>
             OnNote(db, id, ct, async n =>
