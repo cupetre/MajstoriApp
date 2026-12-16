@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import mk.rapportino.app.R
 import mk.rapportino.app.data.Format
@@ -77,17 +79,21 @@ fun qtyText(m: Material): String =
     "${Format.number(m.qty) ?: stringResource(R.string.unknown)} ${unitText(m.unit)}".trim()
 
 @Composable
-fun BackHeader(title: String, subtitle: String?, onBack: () -> Unit) {
+fun BackHeader(title: String, subtitle: String?, onBack: () -> Unit, action: (@Composable () -> Unit)? = null) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 16.dp)) {
         IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
             Icon(AppIcons.Back, contentDescription = stringResource(R.string.back), modifier = Modifier.size(26.dp))
         }
-        Column {
+        Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleLarge)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Palette.Muted)
         }
+        action?.invoke()
     }
 }
+
+/** Narrower than the default 24dp, which cut off short words when buttons share a row. */
+private val buttonPadding = PaddingValues(horizontal = 12.dp)
 
 /** The filled orange action. 60dp tall: big enough for a gloved thumb. */
 @Composable
@@ -102,6 +108,7 @@ fun PrimaryButton(
         onClick = onClick,
         modifier = modifier.height(60.dp),
         shape = RoundedCornerShape(16.dp),
+        contentPadding = buttonPadding,
         colors = ButtonDefaults.buttonColors(containerColor = container, contentColor = Color.White),
     ) {
         ButtonContent(text, icon)
@@ -114,6 +121,7 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
         onClick = onClick,
         modifier = modifier.height(60.dp),
         shape = RoundedCornerShape(16.dp),
+        contentPadding = buttonPadding,
         border = BorderStroke(2.dp, Palette.Ink),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = Palette.Ink),
     ) {
@@ -127,7 +135,7 @@ private fun RowScope.ButtonContent(text: String, icon: ImageVector?) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
         Box(Modifier.width(8.dp))
     }
-    Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+    Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable

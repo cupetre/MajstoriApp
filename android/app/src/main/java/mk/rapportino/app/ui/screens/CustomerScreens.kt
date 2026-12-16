@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -186,16 +188,18 @@ fun CustomerScreen(vm: AppViewModel, customerId: String?, onBack: () -> Unit, on
                 subtitle = listOfNotNull(c.address, c.since?.let { stringResource(R.string.customer_since, it.format(dateFmt)) })
                     .joinToString(" · ").ifEmpty { null },
                 onBack = onBack,
+                action = {
+                    TextButton(onClick = onEdit, modifier = Modifier.heightIn(min = 56.dp)) {
+                        Text(stringResource(R.string.customer_edit), style = MaterialTheme.typography.labelLarge, color = Palette.Ink)
+                    }
+                },
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (c.phone == null && c.address == null) {
+                SecondaryButton(stringResource(R.string.customer_add_details), onEdit, Modifier.fillMaxWidth())
+            } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 c.phone?.let { SecondaryButton(stringResource(R.string.customer_call), { openDialer(context, it) }, Modifier.weight(1f), AppIcons.Phone) }
                 c.address?.let { SecondaryButton(stringResource(R.string.customer_map), { openMap(context, it) }, Modifier.weight(1f), AppIcons.Pin) }
-                SecondaryButton(
-                    stringResource(if (c.phone == null && c.address == null) R.string.customer_add_details else R.string.customer_edit),
-                    onEdit,
-                    Modifier.weight(1f),
-                )
             }
 
             if (c.days.isEmpty()) {
