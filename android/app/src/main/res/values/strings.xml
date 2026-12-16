@@ -52,6 +52,8 @@
     <string name="error_wrong_login">The number, email or password is not right.</string>
     <string name="error_too_many_attempts">Too many tries. Wait 10 minutes and try again.</string>
     <string name="error_name">Enter your first and last name.</string>
+    <string name="error_login_missing">Enter your number or email, and your password.</string>
+    <string name="error_phone_missing">Enter your phone number.</string>
     <string name="error_phone">This doesn\'t look like a phone number.</string>
     <string name="error_phone_taken">This number already has an account. Log in instead.</string>
     <string name="error_email">This doesn\'t look like an email address.</string>

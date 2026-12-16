@@ -89,8 +89,12 @@ fun SignInScreens(vm: AppViewModel) {
 private fun LogInScreen(state: SignIn, onLogIn: (String, String) -> Unit, onRegister: () -> Unit) {
     var login by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    val ready = login.isNotBlank() && password.isNotEmpty() && !state.working
-    val send = { if (ready) onLogIn(login.trim(), password) }
+    // What is still missing, said only after a tap: a button that does nothing looks broken.
+    var missing by remember { mutableStateOf<String?>(null) }
+    val send = {
+        missing = if (login.isBlank() || password.isEmpty()) "login_missing" else null
+        if (missing == null) onLogIn(login.trim(), password)
+    }
 
     Form(stringResource(R.string.log_in_title)) {
         Field(
@@ -101,12 +105,12 @@ private fun LogInScreen(state: SignIn, onLogIn: (String, String) -> Unit, onRegi
             autofill = ContentType.Username + ContentType.PhoneNumber + ContentType.EmailAddress,
         )
         PasswordField(password, { password = it }, ContentType.Password, onDone = send)
-        ErrorText(state.error)
+        ErrorText(missing ?: state.error)
         PrimaryButton(
             text = stringResource(if (state.working) R.string.please_wait else R.string.log_in),
             onClick = send,
             modifier = Modifier.fillMaxWidth(),
-            container = if (ready) Palette.Accent else Palette.AccentDim,
+            container = if (state.working) Palette.AccentDim else Palette.Accent,
         )
         Text(stringResource(R.string.forgot_password), style = MaterialTheme.typography.bodyMedium, color = Palette.Muted)
         Text(
@@ -126,8 +130,17 @@ private fun RegisterScreen(state: SignIn, onRegister: (String, String, String, S
     var email by rememberSaveable { mutableStateOf("") }
     var occupation by rememberSaveable { mutableStateOf("electrician") }
     var password by remember { mutableStateOf("") }
-    val ready = name.isNotBlank() && phone.isNotBlank() && password.length >= MIN_PASSWORD && !state.working
-    val send = { if (ready) onRegister(name.trim(), phone.trim(), email.trim(), password, occupation) }
+    var missing by remember { mutableStateOf<String?>(null) }
+    val error = missing ?: state.error
+    val send = {
+        missing = when {
+            name.isBlank() -> "name_invalid"
+            phone.isBlank() -> "phone_missing"
+            password.length < MIN_PASSWORD -> "password_invalid"
+            else -> null
+        }
+        if (missing == null) onRegister(name.trim(), phone.trim(), email.trim(), password, occupation)
+    }
 
     Form(stringResource(R.string.create_account)) {
         Field(
@@ -136,7 +149,7 @@ private fun RegisterScreen(state: SignIn, onRegister: (String, String, String, S
             onChange = { name = it },
             capitalization = KeyboardCapitalization.Words,
             autofill = ContentType.PersonFullName,
-            error = state.error.takeIf { it == "name_invalid" },
+            error = error.takeIf { it == "name_invalid" },
         )
         Field(
             label = stringResource(R.string.field_phone),
@@ -145,7 +158,7 @@ private fun RegisterScreen(state: SignIn, onRegister: (String, String, String, S
             keyboard = KeyboardType.Phone,
             hint = stringResource(R.string.field_phone_hint),
             autofill = ContentType.NewUsername + ContentType.PhoneNumber,
-            error = state.error.takeIf { it == "phone_invalid" || it == "phone_taken" },
+            error = error.takeIf { it == "phone_missing" || it == "phone_invalid" || it == "phone_taken" },
         )
         Field(
             label = stringResource(R.string.field_email_optional),
@@ -153,7 +166,7 @@ private fun RegisterScreen(state: SignIn, onRegister: (String, String, String, S
             onChange = { email = it },
             keyboard = KeyboardType.Email,
             autofill = ContentType.EmailAddress,
-            error = state.error.takeIf { it == "email_invalid" || it == "email_taken" },
+            error = error.takeIf { it == "email_invalid" || it == "email_taken" },
         )
         PasswordField(
             password,
@@ -165,12 +178,12 @@ private fun RegisterScreen(state: SignIn, onRegister: (String, String, String, S
         Text(stringResource(R.string.field_occupation), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
         OccupationPicker(occupation) { occupation = it }
         // Shown by the button too: the field with the problem may be scrolled out of sight.
-        ErrorText(state.error)
+        ErrorText(error)
         PrimaryButton(
             text = stringResource(if (state.working) R.string.please_wait else R.string.create_account),
             onClick = send,
             modifier = Modifier.fillMaxWidth(),
-            container = if (ready) Palette.Accent else Palette.AccentDim,
+            container = if (state.working) Palette.AccentDim else Palette.Accent,
         )
         TextButton(onClick = onLogIn, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
             Text(stringResource(R.string.have_account), style = MaterialTheme.typography.labelLarge, color = Palette.Ink)
@@ -311,7 +324,9 @@ private fun ErrorText(code: String?) {
     val text = when (code) {
         "wrong_login" -> stringResource(R.string.error_wrong_login)
         "too_many_attempts" -> stringResource(R.string.error_too_many_attempts)
+        "login_missing" -> stringResource(R.string.error_login_missing)
         "name_invalid" -> stringResource(R.string.error_name)
+        "phone_missing" -> stringResource(R.string.error_phone_missing)
         "phone_invalid" -> stringResource(R.string.error_phone)
         "phone_taken" -> stringResource(R.string.error_phone_taken)
         "email_invalid" -> stringResource(R.string.error_email)
