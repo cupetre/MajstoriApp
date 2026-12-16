@@ -172,6 +172,16 @@ public static class Endpoints
                 await db.SaveChangesAsync(ct);
             }));
 
+        // For accidental recordings: removes the note and its audio for good.
+        admin.MapDelete("/notes/{id:guid}", (Guid id, AppDb db, CancellationToken ct) =>
+            OnNote(db, id, ct, async n =>
+            {
+                if (n.Status >= NoteStatus.Approved) throw new InvalidOperationException("This report was already sent to the phone.");
+                AudioStore.Delete(n);
+                db.VoiceNotes.Remove(n);
+                await db.SaveChangesAsync(ct);
+            }));
+
         // Returns the phone token once. Only its hash is stored.
         admin.MapPost("/electricians", async (NewElectrician body, AppDb db, CancellationToken ct) =>
         {

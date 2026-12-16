@@ -45,6 +45,8 @@ import mk.rapportino.app.ui.AppIcons
 import mk.rapportino.app.ui.SectionLabel
 import mk.rapportino.app.ui.hoursText
 import mk.rapportino.app.ui.theme.Palette
+import java.time.LocalDate
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
@@ -65,11 +67,11 @@ fun TodayScreen(
     ) {
         Column {
             Text(
-                SampleData.today.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)),
+                LocalDate.now().format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)),
                 style = MaterialTheme.typography.bodyMedium,
                 color = Palette.Muted,
             )
-            Text(stringResource(R.string.greeting, SampleData.ELECTRICIAN), style = MaterialTheme.typography.headlineMedium)
+            Text(stringResource(greeting(), SampleData.ELECTRICIAN), style = MaterialTheme.typography.headlineMedium)
         }
 
         report?.let { r ->
@@ -110,6 +112,12 @@ fun TodayScreen(
             }
         }
     }
+}
+
+private fun greeting(): Int = when (LocalTime.now().hour) {
+    in 4..11 -> R.string.greeting_morning
+    in 12..17 -> R.string.greeting_day
+    else -> R.string.greeting_evening
 }
 
 @Composable

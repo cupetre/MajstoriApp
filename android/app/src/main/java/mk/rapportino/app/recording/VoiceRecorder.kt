@@ -7,8 +7,7 @@ import java.io.File
 
 /**
  * Records one voice note as AAC/.m4a (mono, 16 kHz: what Whisper works at) into the outbox.
- * Audio never leaves app-private storage here; uploading and deleting after transcription
- * belong to the backend step that does not exist yet.
+ * The file stays in app-private storage; [UploadWorker] sends it and then deletes it.
  */
 class VoiceRecorder(private val context: Context, private val outbox: Outbox) {
     private var recorder: MediaRecorder? = null

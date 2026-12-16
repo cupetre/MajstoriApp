@@ -98,7 +98,7 @@ public sealed class NoteProcessor(AppDb db, ITranscriber transcriber, IExtractor
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 log.LogWarning(ex, "Voice note {Id} failed at {Status}", note.Id, note.Status);
-                note.Attempts++;
+                note.Attempts = ex is NoSpeechException ? VoiceNote.MaxAttempts : note.Attempts + 1;
                 note.Error = ex.Message;
                 await db.SaveChangesAsync(ct);
             }

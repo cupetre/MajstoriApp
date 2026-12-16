@@ -65,6 +65,7 @@
     <textarea id="transcript" placeholder="Paste or type the transcript (for example from TurboScribe). Saving it deletes the audio."></textarea>
     <div class="row">
       <button class="act" data-a="save-transcript">Save transcript (deletes audio)</button>
+      <button class="act" data-a="discard">Discard (accidental recording)</button>
       <span class="note" data-f="transcriber"></span>
     </div>
   </section>
@@ -148,7 +149,7 @@ async function openNote(id) {
   f("extractor").textContent = n.extractorEnabled ? "Claude is on: transcripts are drafted automatically." : "Claude is not set up (no ANTHROPIC_API_KEY): fill in the JSON by hand.";
   a("extract").disabled = !n.extractorEnabled || !n.transcript || locked;
   a("approve").disabled = n.status !== "ReadyForReview";
-  for (const b of ["save-transcript", "save-json", "template"]) a(b).disabled = locked;
+  for (const b of ["save-transcript", "save-json", "template", "discard"]) a(b).disabled = locked;
   if (locked) a("approve").textContent = n.status === "Confirmed" ? "Confirmed by the electrician" : "Sent to phone";
 
   if (audioUrl) { URL.revokeObjectURL(audioUrl); audioUrl = null; }
@@ -171,6 +172,15 @@ async function openNote(id) {
   a("extract").onclick = () => run(() => api("POST", `/admin/notes/${id}/extract`));
   a("save-json").onclick = () => run(() => api("PUT", `/admin/notes/${id}/extraction`, { text: document.getElementById("json").value }));
   a("approve").onclick = () => run(() => api("POST", `/admin/notes/${id}/approve`), "Send this report to the electrician's phone?");
+  a("discard").onclick = async () => {
+    if (!confirm("Delete this voice note and its audio for good?")) return;
+    try {
+      await api("DELETE", `/admin/notes/${id}`);
+      selected = null;
+      document.getElementById("detail").innerHTML = `<p class="note">Voice note deleted.</p>`;
+      await loadList();
+    } catch (e) { alert(e.message); }
+  };
   a("retry").onclick = () => run(() => api("POST", `/admin/notes/${id}/retry`));
   a("template").onclick = () => {
     document.getElementById("json").value = JSON.stringify({

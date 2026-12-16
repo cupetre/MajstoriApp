@@ -15,9 +15,13 @@ namespace Rapportino.Api.Tests;
 
 public sealed class FakeTranscriber : ITranscriber
 {
+    public const string Normal = "Денеска бев кај Петровски во Карпош ... и кај Марија, ставив прекинувачи.";
+
     public bool Enabled { get; set; } = true;
+    public Exception? Throw { get; set; }
+
     public Task<string> Transcribe(string audioPath, CancellationToken ct) =>
-        Task.FromResult("Денеска бев кај Петровски во Карпош ... и кај Марија, ставив прекинувачи.");
+        Throw is not null ? Task.FromException<string>(Throw) : Task.FromResult(Normal);
 }
 
 public sealed class FakeExtractor : IExtractor
@@ -108,6 +112,7 @@ public class ApiTests : IClassFixture<ApiFactory>
     {
         _f = f;
         _f.Transcriber.Enabled = true;
+        _f.Transcriber.Throw = null;
         _f.Extractor.Enabled = true;
         _f.Extractor.Throw = null;
     }
@@ -239,6 +244,52 @@ public class ApiTests : IClassFixture<ApiFactory>
         Assert.Equal(NoteStatus.Transcribed, note.Status);
         Assert.Equal(VoiceNote.MaxAttempts, note.Attempts);
         Assert.Equal("Claude is down", note.Error);
+    }
+
+    [Fact]
+    public async Task No_speech_keeps_the_audio_for_a_person_and_can_be_discarded()
+    {
+        _f.Transcriber.Throw = new NoSpeechException("No speech heard.");
+        var id = await Upload(await _f.Phone(), "note-600.m4a");
+
+        await _f.RunPending();
+
+        var note = await _f.Note(id);
+        Assert.Equal(NoteStatus.Received, note.Status);
+        Assert.Equal(VoiceNote.MaxAttempts, note.Attempts); // trying again would give the same answer
+        Assert.Equal("No speech heard.", note.Error);
+        Assert.Null(note.Transcript);
+        Assert.True(File.Exists(note.AudioPath));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await _f.Admin().DeleteAsync($"/admin/notes/{id}")).StatusCode);
+        Assert.False(File.Exists(note.AudioPath));
+        Assert.Equal(HttpStatusCode.NotFound, (await _f.Admin().GetAsync($"/admin/notes/{id}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_report_already_on_the_phone_cannot_be_discarded()
+    {
+        var id = await Upload(await _f.Phone(), "note-700.m4a");
+        await _f.RunPending();
+        await _f.Admin().PostAsync($"/admin/notes/{id}/approve", null);
+
+        Assert.Equal(HttpStatusCode.Conflict, (await _f.Admin().DeleteAsync($"/admin/notes/{id}")).StatusCode);
+    }
+
+    private const string Hint = "Електричар, извештај. Кабел ППЈ 3x2,5, штекер, прекинувач, разводна кутија, автоматски осигурувач, табла, метри, парчиња.";
+
+    [Theory]
+    // What Whisper really returned for a 1.3 second recording on 16 Dec 2026.
+    [InlineData("Кабел ППЈ 3x2,5, штекер, прекинувач, разводна кутија, автоматски осигурувач, табла, метри, парчиња.", true)]
+    [InlineData("Кабел ППЈ", true)]
+    [InlineData("", true)]
+    [InlineData(" ... ", true)]
+    [InlineData("Денеска бев кај Петровски. штекер, прекинувач, разводна кутија, автоматски осигурувач, табла", true)]
+    [InlineData("Кај Марија ставив штекер, прекинувач и разводна кутија, 3 часа.", false)]
+    [InlineData(FakeTranscriber.Normal, false)]
+    public void Empty_or_hint_repeating_transcripts_are_not_speech(string text, bool noSpeech)
+    {
+        Assert.Equal(noSpeech, WhisperHttpTranscriber.IsNotSpeech(text, Hint));
     }
 
     [Fact]

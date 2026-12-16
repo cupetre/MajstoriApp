@@ -59,6 +59,9 @@ import kotlin.math.sqrt
 
 private const val BAR_COUNT = 28
 
+/** Shorter than this is a slip of the finger, and Whisper invents words for it. */
+private const val MIN_RECORDING_MS = 3_000L
+
 @Composable
 fun RecordScreen(vm: AppViewModel, onDone: () -> Unit, onCancel: () -> Unit) {
     val context = LocalContext.current
@@ -72,6 +75,7 @@ fun RecordScreen(vm: AppViewModel, onDone: () -> Unit, onCancel: () -> Unit) {
     var failed by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
     var elapsedMs by remember { mutableLongStateOf(0L) }
+    var tooShort by remember { mutableStateOf(false) }
     val levels = remember { mutableStateListOf<Float>() }
 
     LaunchedEffect(Unit) { if (!hasMic) askMic.launch(Manifest.permission.RECORD_AUDIO) }
@@ -86,6 +90,7 @@ fun RecordScreen(vm: AppViewModel, onDone: () -> Unit, onCancel: () -> Unit) {
         val start = SystemClock.elapsedRealtime()
         while (isActive) {
             elapsedMs = SystemClock.elapsedRealtime() - start
+            if (elapsedMs >= MIN_RECORDING_MS) tooShort = false
             levels.add(sqrt(recorder.level()))
             if (levels.size > BAR_COUNT) levels.removeAt(0)
             delay(100)
@@ -137,8 +142,8 @@ fun RecordScreen(vm: AppViewModel, onDone: () -> Unit, onCancel: () -> Unit) {
         Spacer(Modifier.weight(1f))
 
         Text(
-            stringResource(R.string.record_offline),
-            color = Palette.NightText,
+            stringResource(if (tooShort) R.string.record_too_short else R.string.record_offline),
+            color = if (tooShort) Palette.Paper else Palette.NightText,
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
@@ -146,10 +151,17 @@ fun RecordScreen(vm: AppViewModel, onDone: () -> Unit, onCancel: () -> Unit) {
 
         Button(
             onClick = {
-                recording = false
-                recorder.finish()
-                vm.onRecordingSaved()
-                onDone()
+                if (elapsedMs < MIN_RECORDING_MS) {
+                    tooShort = true // keep recording, nothing is lost
+                } else {
+                    recording = false
+                    if (recorder.finish() != null) {
+                        vm.onRecordingSaved()
+                        onDone()
+                    } else {
+                        failed = true
+                    }
+                }
             },
             enabled = recording,
             modifier = Modifier.fillMaxWidth().height(68.dp),
