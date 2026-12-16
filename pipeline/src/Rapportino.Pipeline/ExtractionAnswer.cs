@@ -68,7 +68,7 @@ public static partial class ExtractionAnswer
             {
                 "item" => mat with { Item = value },
                 "qty" => mat with { Qty = Positive(value) },
-                _ => mat with { Unit = Units.Contains(value) ? value : throw new ArgumentException($"Unknown unit '{value}'.", nameof(value)) },
+                _ => mat with { Unit = Unit(value) },
             };
             job = job with { Materials = Replace(job.Materials, mi, mat) };
         }
@@ -81,6 +81,20 @@ public static partial class ExtractionAnswer
         var i = int.Parse(m.Groups[group].Value);
         return i < count ? i : throw new ArgumentException($"'{path}' points past the end of the report.", nameof(path));
     }
+
+    /// <summary>Accepts the units as people type them: the question itself says "во метри или во парчиња?".</summary>
+    private static string Unit(string value) => value.ToLowerInvariant() switch
+    {
+        "метри" or "метар" or "м" => "m",
+        "парчиња" or "парче" or "комада" => "ком",
+        "ролни" => "ролна",
+        "пакети" => "пакет",
+        "кутии" => "кутија",
+        "килограми" or "кила" or "кг" => "kg",
+        "литри" or "литар" or "л" => "l",
+        var u when Units.Contains(u) => u,
+        _ => throw new ArgumentException($"Unknown unit '{value}'.", nameof(value)),
+    };
 
     private static decimal Number(string value) =>
         decimal.TryParse(value.Replace(',', '.'), NumberStyles.Number, CultureInfo.InvariantCulture, out var d)

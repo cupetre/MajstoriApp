@@ -28,6 +28,17 @@ public class ExtractionAnswerTests
         Assert.Equal(6.5m, e.Jobs[0].Workers[1].Hours);
     }
 
+    [Theory]
+    [InlineData("Метри", "m")]
+    [InlineData("парчиња", "ком")]
+    [InlineData("кила", "kg")]
+    [InlineData("ролна", "ролна")]
+    public void Units_are_accepted_as_people_type_them(string typed, string unit)
+    {
+        var e = ExtractionAnswer.Apply(Example(), "jobs[0].materials[0].unit", typed);
+        Assert.Equal(unit, e.Jobs[0].Materials[0].Unit);
+    }
+
     [Fact]
     public void Pieces_get_quick_answer_buttons_and_metres_do_not()
     {

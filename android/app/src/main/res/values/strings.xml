@@ -58,7 +58,11 @@
     <string name="review_title">%1$s\'s report</string>
     <string name="review_ready_at">%1$s · ready at %2$s</string>
     <string name="review_one_question">ONE QUESTION</string>
-    <string name="review_answer_voice">Answer by voice</string>
+    <string name="review_other_answer">Other</string>
+    <string name="review_type_answer">Type the answer</string>
+    <string name="review_save_answer">Save answer</string>
+    <string name="review_saving">Saving\u2026</string>
+    <string name="review_answer_failed">Not saved. Check the answer and your signal, then try again.</string>
     <string name="review_next_time">Next time: %1$s</string>
     <string name="review_total">Total: %1$s for the day</string>
     <string name="review_fix">Fix</string>

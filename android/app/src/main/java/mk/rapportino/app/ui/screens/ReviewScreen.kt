@@ -6,32 +6,41 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import mk.rapportino.app.Answering
 import mk.rapportino.app.AppViewModel
 import mk.rapportino.app.R
 import mk.rapportino.app.data.FollowUpQuestion
@@ -55,6 +64,7 @@ import java.util.Locale
 @Composable
 fun ReviewScreen(vm: AppViewModel, onBack: () -> Unit, onFix: () -> Unit, onConfirmed: (customerId: String) -> Unit) {
     val current by vm.report.collectAsStateWithLifecycle()
+    val answering by vm.answering.collectAsStateWithLifecycle()
     val report = current ?: run {
         LaunchedEffect(Unit) { onBack() }
         return
@@ -62,7 +72,7 @@ fun ReviewScreen(vm: AppViewModel, onBack: () -> Unit, onFix: () -> Unit, onConf
     val day = report.date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
         .replaceFirstChar { it.titlecase(Locale.getDefault()) }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().imePadding()) {
         Box(Modifier.padding(start = 4.dp, top = 8.dp, bottom = 4.dp)) {
             BackHeader(
                 title = stringResource(R.string.review_title, day),
@@ -79,7 +89,7 @@ fun ReviewScreen(vm: AppViewModel, onBack: () -> Unit, onFix: () -> Unit, onConf
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            report.question?.let { QuestionCard(it, vm::answer) }
+            report.question?.let { QuestionCard(it, answering, vm::answer) }
             report.jobs.forEachIndexed { i, job ->
                 val asked = report.question?.takeIf { it.jobIndex == i && it.materialIndex >= 0 }?.materialIndex
                 JobCard(number = i + 1, job = job, askedMaterial = asked)
@@ -111,7 +121,13 @@ fun ReviewScreen(vm: AppViewModel, onBack: () -> Unit, onFix: () -> Unit, onConf
 }
 
 @Composable
-private fun QuestionCard(q: FollowUpQuestion, onAnswer: (Int) -> Unit) {
+private fun QuestionCard(q: FollowUpQuestion, answering: Answering, onAnswer: (String) -> Unit) {
+    val sending = answering == Answering.Sending
+    var typing by remember(q.path) { mutableStateOf(q.options.isEmpty()) }
+    var typed by remember(q.path) { mutableStateOf("") }
+    val isNumber = q.path.endsWith(".qty") || q.path.endsWith(".hours")
+    val send = { if (typed.isNotBlank() && !sending) onAnswer(typed.trim()) }
+
     Column(
         Modifier
             .fillMaxWidth()
@@ -122,24 +138,66 @@ private fun QuestionCard(q: FollowUpQuestion, onAnswer: (Int) -> Unit) {
     ) {
         SectionLabel(stringResource(R.string.review_one_question), Palette.WarnText)
         Text(q.text, fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            q.options.forEach { n ->
-                OutlinedButton(
-                    onClick = { onAnswer(n) },
-                    modifier = Modifier.weight(1f).height(56.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(2.dp, Palette.Ink),
-                    colors = ButtonDefaults.outlinedButtonColors(containerColor = Palette.Card, contentColor = Palette.Ink),
-                ) { Text("$n", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold) }
+        if (q.options.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                q.options.forEach { n -> AnswerButton("$n", !sending, Modifier.weight(1f)) { onAnswer("$n") } }
+                if (!typing) {
+                    AnswerButton(stringResource(R.string.review_other_answer), !sending, Modifier.weight(1.6f)) { typing = true }
+                }
             }
-            FilledIconButton(
-                onClick = { /* Voice answers come with the backend. */ },
-                modifier = Modifier.size(56.dp),
+        }
+        if (typing) {
+            OutlinedTextField(
+                value = typed,
+                onValueChange = { typed = it },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !sending,
+                singleLine = true,
+                placeholder = { Text(stringResource(R.string.review_type_answer)) },
+                textStyle = MaterialTheme.typography.titleLarge,
                 shape = RoundedCornerShape(12.dp),
-                colors = IconButtonDefaults.filledIconButtonColors(containerColor = Palette.Ink, contentColor = Palette.Card),
-            ) { Icon(AppIcons.Mic, contentDescription = stringResource(R.string.review_answer_voice)) }
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = Palette.Card,
+                    unfocusedContainerColor = Palette.Card,
+                    disabledContainerColor = Palette.Card,
+                    focusedBorderColor = Palette.Ink,
+                    unfocusedBorderColor = Palette.Ink,
+                ),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = if (isNumber) KeyboardCapitalization.None else KeyboardCapitalization.Words,
+                    keyboardType = if (isNumber) KeyboardType.Decimal else KeyboardType.Text,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(onDone = { send() }),
+            )
+            AnswerButton(
+                stringResource(if (sending) R.string.review_saving else R.string.review_save_answer),
+                typed.isNotBlank() && !sending,
+                Modifier.fillMaxWidth(),
+            ) { send() }
+        }
+        if (answering == Answering.Failed) {
+            Text(stringResource(R.string.review_answer_failed), color = Palette.WarnText, style = MaterialTheme.typography.bodyMedium)
         }
     }
+}
+
+@Composable
+private fun AnswerButton(text: String, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.height(56.dp),
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(2.dp, Palette.Ink),
+        contentPadding = PaddingValues(horizontal = 8.dp),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = Palette.Card,
+            contentColor = Palette.Ink,
+            disabledContainerColor = Palette.Card,
+            disabledContentColor = Palette.Muted,
+        ),
+    ) { Text(text, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1) }
 }
 
 @Composable

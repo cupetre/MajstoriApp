@@ -40,8 +40,9 @@ class Api(private val baseUrl: String, private val token: String) {
         request("GET", "/api/reports/latest")?.let { parseReport(JSONObject(it)) }
     }
 
-    suspend fun answer(reportId: String, value: String): DailyReport = withContext(Dispatchers.IO) {
-        val body = JSONObject().put("value", value).toString()
+    /** [path] names the question being answered, so a repeated answer can't land on the next question. */
+    suspend fun answer(reportId: String, path: String, value: String): DailyReport = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("path", path).put("value", value).toString()
         parseReport(JSONObject(request("POST", "/api/reports/$reportId/answer", "application/json") { it.write(body.toByteArray()) }!!))
     }
 

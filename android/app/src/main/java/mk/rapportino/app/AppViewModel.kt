@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import mk.rapportino.app.data.Api
+import mk.rapportino.app.data.ApiRejected
 import mk.rapportino.app.data.CustomerFile
 import mk.rapportino.app.data.DailyReport
 import mk.rapportino.app.data.SampleData
@@ -19,6 +20,8 @@ import mk.rapportino.app.recording.Outbox
 import mk.rapportino.app.recording.UploadWorker
 import java.io.File
 import java.io.IOException
+
+enum class Answering { Idle, Sending, Failed }
 
 /**
  * App state. With a server set in the build (debug builds), voice notes are uploaded and the
@@ -31,6 +34,9 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private val _report = MutableStateFlow(if (api == null) SampleData.report else null)
     val report: StateFlow<DailyReport?> = _report.asStateFlow()
+
+    private val _answering = MutableStateFlow(Answering.Idle)
+    val answering: StateFlow<Answering> = _answering.asStateFlow()
 
     private val _pending = MutableStateFlow(outbox.pending())
     val pending: StateFlow<List<File>> = _pending.asStateFlow()
@@ -64,15 +70,29 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun answer(qty: Int) {
-        _report.update { it?.answer(qty) } // shown at once; the server's version replaces it
-        val id = _report.value?.id ?: return
-        val api = api ?: return
+    /** The question stays on screen until the server has saved the answer. */
+    fun answer(value: String) {
+        val current = _report.value ?: return
+        val question = current.question ?: return
+        val id = current.id
+        if (api == null || id == null) {
+            value.toIntOrNull()?.let { qty -> _report.update { it?.answer(qty) } } // sample data
+            return
+        }
+        if (_answering.value == Answering.Sending) return
+        _answering.value = Answering.Sending
         viewModelScope.launch {
-            try {
-                _report.value = api.answer(id, qty.toString())
+            _answering.value = try {
+                _report.value = api.answer(id, question.path, value)
+                Answering.Idle
             } catch (e: IOException) {
-                Log.w(TAG, "Answer not sent: ${e.message}")
+                Log.w(TAG, "Answer not saved: ${e.message}")
+                if (e is ApiRejected && e.code == 409) {
+                    refresh() // this question was already answered
+                    Answering.Idle
+                } else {
+                    Answering.Failed
+                }
             }
         }
     }

@@ -184,6 +184,30 @@ public class ApiTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task A_repeated_answer_does_not_land_on_the_next_question()
+    {
+        var phone = await _f.Phone();
+        var id = await Upload(phone, "note-800.m4a");
+        await _f.RunPending();
+        const string json = """
+            {"schema_version":1,"electrician":"Горан","date":"2026-12-16",
+             "jobs":[{"customer":null,"location":null,"workers":[{"name":"Горан","hours":4}],"materials":[],"notes":null}],
+             "missing_fields":["jobs[0].customer","jobs[0].location"]}
+            """;
+        (await _f.Admin().PutAsJsonAsync($"/admin/notes/{id}/extraction", new { text = json })).EnsureSuccessStatusCode();
+        await _f.Admin().PostAsync($"/admin/notes/{id}/approve", null);
+
+        var answer = new { path = "jobs[0].customer", value = "Петревски" };
+        var first = await (await phone.PostAsJsonAsync($"/api/reports/{id}/answer", answer)).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Петревски", first.GetProperty("jobs")[0].GetProperty("customer").GetString());
+        Assert.Equal("jobs[0].location", first.GetProperty("question").GetProperty("path").GetString());
+
+        Assert.Equal(HttpStatusCode.Conflict, (await phone.PostAsJsonAsync($"/api/reports/{id}/answer", answer)).StatusCode);
+        var latest = await phone.GetFromJsonAsync<JsonElement>("/api/reports/latest");
+        Assert.Equal(JsonValueKind.Null, latest.GetProperty("jobs")[0].GetProperty("location").ValueKind);
+    }
+
+    [Fact]
     public async Task Upload_retry_with_the_same_file_does_not_make_a_second_note()
     {
         var phone = await _f.Phone();

@@ -24,7 +24,8 @@ public sealed record PhoneReport(
     }
 }
 
-public sealed record AnswerRequest(string Value);
+/// <summary>Path is the question the phone was showing, so a repeated answer never lands on the next question.</summary>
+public sealed record AnswerRequest(string Value, string? Path = null);
 
 // ---- What the review page receives ----
 
@@ -82,6 +83,7 @@ public static class Endpoints
             if (note is null) return Results.NotFound();
             var e = ExtractionJson.Parse(note.ExtractionJson!);
             if (ExtractionAnswer.CurrentPath(e) is not { } path) return Results.Conflict("There is no open question.");
+            if (body.Path is { } asked && asked != path) return Results.Conflict("That question was already answered.");
             try
             {
                 e = ExtractionAnswer.Apply(e, path, body.Value);
